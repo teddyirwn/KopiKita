@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\MenuController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -34,6 +35,10 @@ Route::prefix('v1')->group(function () {
 
         // Grup Operasional Web (barista & admin)
         Route::prefix('admin')->middleware(['role:barista,admin', 'outlet.access'])->group(function () {
+
+            Route::get('/outlets/{outletId}/orders', [AdminOrderController::class, 'index']);
+            Route::patch('/outlets/{outletId}/orders/{orderId}/status', [AdminOrderController::class, 'updateStatus']);
+
             // BR-04: Toggle stok per outlet
             Route::patch('/outlets/{outletId}/menus/{menuId}/availability', [MenuController::class, 'updateAvailability']);
 
