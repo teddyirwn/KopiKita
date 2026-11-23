@@ -1,0 +1,206 @@
+{
+    "outlets": [
+        {
+            "id": 1,
+            "code": "OUT-01",
+            "name": "KopiKita Sudirman Plaza",
+            "location_detail": "Lobby Utara, Gedung Sudirman Plaza",
+            "open_time": "07:00:00",
+            "close_time": "17:00:00",
+            "is_open_now": true
+        },
+        {
+            "id": 2,
+            "code": "OUT-02",
+            "name": "KopiKita Kuningan Tower",
+            "location_detail": "Lt. 2 Food Promenade, Menara Kuningan",
+            "open_time": "07:00:00",
+            "close_time": "17:00:00",
+            "is_open_now": true
+        },
+        {
+            "id": 3,
+            "code": "OUT-03",
+            "name": "KopiKita SCBD Hub",
+            "location_detail": "Lt. Mezzanine, Gedung SCBD Office Hub",
+            "open_time": "07:00:00",
+            "close_time": "17:00:00",
+            "is_open_now": true
+        }
+    ],
+    "categories": [
+        {
+            "id": 1,
+            "slug": "kopi-susu",
+            "name": "Kopi Susu",
+            "icon": "coffee",
+            "sort_order": 1
+        },
+        {
+            "id": 2,
+            "slug": "kopi-klasik",
+            "name": "Kopi Klasik",
+            "icon": "coffee-bean",
+            "sort_order": 2
+        },
+        {
+            "id": 3,
+            "slug": "non-kopi",
+            "name": "Non-Kopi",
+            "icon": "cup-soda",
+            "sort_order": 3
+        },
+        {
+            "id": 4,
+            "slug": "roti-camilan",
+            "name": "Roti & Camilan",
+            "icon": "croissant",
+            "sort_order": 4
+        }
+    ],
+    "menus": [
+        {
+            "id": 1,
+            "category_id": 1,
+            "code": "MN-01",
+            "name": "Es Kopi Susu Gula Aren",
+            "description": "Espresso house blend, susu segar, dan gula aren organik.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Es+Kopi+Susu+Gula+Aren",
+            "base_price": 22000
+        },
+        {
+            "id": 2,
+            "category_id": 1,
+            "code": "MN-02",
+            "name": "Kopi Susu Pandan",
+            "description": "Kopi susu creamy dengan sirup ekstrak pandan alami.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Kopi+Susu+Pandan",
+            "base_price": 24000
+        },
+        {
+            "id": 3,
+            "category_id": 1,
+            "code": "MN-03",
+            "name": "Kopi Susu Hazelnut",
+            "description": "Perpaduan espresso, susu full cream, dan aroma hazelnut panggang.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Kopi+Susu+Hazelnut",
+            "base_price": 25000
+        },
+        {
+            "id": 4,
+            "category_id": 2,
+            "code": "MN-04",
+            "name": "Iced Americano",
+            "description": "Double shot espresso dengan air dingin yang menyegarkan.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Americano",
+            "base_price": 18000
+        },
+        {
+            "id": 5,
+            "category_id": 2,
+            "code": "MN-05",
+            "name": "Hot Cappuccino",
+            "description": "Espresso seimbang dengan steamed milk dan microfoam lembut.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Hot+Cappuccino",
+            "base_price": 23000
+        },
+        {
+            "id": 6,
+            "category_id": 2,
+            "code": "MN-06",
+            "name": "Iced Cafe Latte",
+            "description": "Double shot espresso dengan susu segar dingin tanpa pemanis.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Cafe+Latte",
+            "base_price": 24000
+        },
+        {
+            "id": 7,
+            "category_id": 3,
+            "code": "MN-07",
+            "name": "Iced Matcha Latte",
+            "description": "Bubuk matcha premium Uji dicampur susu segar dingin.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Matcha+Latte",
+            "base_price": 26000
+        },
+        {
+            "id": 8,
+            "category_id": 3,
+            "code": "MN-08",
+            "name": "Dark Chocolate Iced",
+            "description": "Cokelat hitam pekat disajikan dingin dengan susu creamy.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Dark+Chocolate+Iced",
+            "base_price": 24000
+        },
+        {
+            "id": 9,
+            "category_id": 3,
+            "code": "MN-09",
+            "name": "Lychee Iced Tea",
+            "description": "Teh hitam seduh dingin dengan sirup dan buah leci utuh.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Lychee+Iced+Tea",
+            "base_price": 20000
+        },
+        {
+            "id": 10,
+            "category_id": 4,
+            "code": "MN-10",
+            "name": "Butter Croissant",
+            "description": "Pastry renyah berlapis dengan mentega Prancis panggang hangat.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Butter+Croissant",
+            "base_price": 22000
+        },
+        {
+            "id": 11,
+            "category_id": 4,
+            "code": "MN-11",
+            "name": "Chocolate Danish",
+            "description": "Pastry manis berlapis isi dark chocolate stick.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Chocolate+Danish",
+            "base_price": 24000
+        },
+        {
+            "id": 12,
+            "category_id": 4,
+            "code": "MN-12",
+            "name": "Smoked Beef & Cheese Sandwich",
+            "description": "Roti panggang isi daging asap, keju cheddar, dan saus mayo.",
+            "image_url": "https:\/\/placehold.co\/400x300?text=Smoked+Beef+Sandwich",
+            "base_price": 28000
+        }
+    ],
+    "unavailable": {
+        "1_10": true,
+        "2_7": true
+    },
+    "orders": [
+        {
+            "id": 101,
+            "outlet_id": 1,
+            "outlet": {
+                "id": 1,
+                "code": "OUT-01",
+                "name": "KopiKita Sudirman Plaza"
+            },
+            "pickup_code": "K7P9M2",
+            "pickup_date": "2026-11-23",
+            "status": "MENUNGGU",
+            "total_amount": 44000,
+            "customer_note": "Es sedikit saja",
+            "created_at": "2026-11-23T13:59:06+07:00",
+            "customer": {
+                "id": 1,
+                "name": "Budi Santoso",
+                "phone_number": "081234567890"
+            },
+            "items": [
+                {
+                    "menu_id": 1,
+                    "menu_name_snapshot": "Es Kopi Susu Gula Aren",
+                    "unit_price_snapshot": 22000,
+                    "quantity": 2,
+                    "subtotal": 44000
+                }
+            ]
+        }
+    ]
+}
