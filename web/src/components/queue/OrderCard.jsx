@@ -1,6 +1,13 @@
+import { useState } from "react";
 import { Copy, Phone } from "lucide-react";
 import toast from "react-hot-toast";
-import { formatRupiah } from "../../store/orderSelectors";
+import CancelOrderDialog from "./CancelOrderDialog";
+import {
+  formatRupiah,
+  NEXT_ACTION,
+  canCancel,
+} from "../../store/orderSelectors";
+import { useOrderStore } from "../../store/orderStore";
 
 const STATUS_BADGE = {
   MENUNGGU: "badge-warning",
@@ -27,10 +34,26 @@ const timeFormatter = new Intl.DateTimeFormat("id-ID", {
 
 const formatTime = (iso) => (iso ? timeFormatter.format(new Date(iso)) : "—");
 
-// Kartu read-only; tombol ubah status menyusul di FE-03.
+// FE-03: tombol terkunci ke transisi sah (BR-02) + pembatalan hanya di MENUNGGU (BR-01).
 const OrderCard = ({ order }) => {
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const pendingOrderId = useOrderStore((state) => state.pendingOrderId);
+  const setOrderStatus = useOrderStore((state) => state.setOrderStatus);
+
   const phone = order.customer?.phone_number;
   const customerName = order.customer?.name ?? "Pelanggan";
+  const action = NEXT_ACTION[order.status];
+  const pending = pendingOrderId === order.id;
+
+  const run = async (status) => {
+    const result = await setOrderStatus(order.id, status);
+    toast[result.ok ? "success" : "error"](result.message);
+  };
+
+  const handleCancel = async () => {
+    await run("DIBATALKAN");
+    setConfirmCancel(false);
+  };
 
   const handleCopy = async () => {
     try {
@@ -44,7 +67,7 @@ const OrderCard = ({ order }) => {
   return (
     <article className="rounded-md border border-base-300 bg-base-100 p-3 shadow-[var(--kk-shadow-card)]">
       <div className="flex items-start justify-between gap-2">
-        <p className="font-mono text-[28px] leading-none font-bold tracking-[0.12em] text-base-content">
+        <p className="font-mono text-[28px] leading-none font-bold tracking-[0.14em] text-base-content">
           {order.pickup_code}
         </p>
         <span
@@ -109,6 +132,49 @@ const OrderCard = ({ order }) => {
           {formatRupiah(order.total_amount)}
         </span>
       </div>
+
+      {(action || canCancel(order.status)) && (
+        <div className="mt-3 flex flex-col gap-2">
+          {order.status === "SIAP_DIAMBIL" && (
+            <p className="text-xs font-semibold text-base-content/70">
+              Cocokkan kode{" "}
+              <span className="font-mono font-bold">{order.pickup_code}</span>{" "}
+              sebelum menyerahkan.
+            </p>
+          )}
+          {action && (
+            <button
+              type="button"
+              className="btn btn-primary w-full"
+              disabled={pending}
+              aria-busy={pending}
+              aria-label={`${action.label} untuk pesanan ${order.pickup_code}`}
+              onClick={() => run(action.to)}
+            >
+              {action.label}
+            </button>
+          )}
+          {canCancel(order.status) && (
+            <button
+              type="button"
+              className="btn btn-secondary w-full"
+              disabled={pending}
+              aria-label={`Batalkan pesanan ${order.pickup_code}`}
+              onClick={() => setConfirmCancel(true)}
+            >
+              Batalkan
+            </button>
+          )}
+        </div>
+      )}
+
+      <CancelOrderDialog
+        open={confirmCancel}
+        pickupCode={order.pickup_code}
+        pending={pending}
+        onClose={() => setConfirmCancel(false)}
+        onConfirm={handleCancel}
+      />
     </article>
   );
 };

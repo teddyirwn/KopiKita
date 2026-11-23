@@ -52,3 +52,13 @@ export const formatClock = (iso) =>
         timeZone: "Asia/Jakarta",
       }).format(new Date(iso))
     : "—";
+
+// FE-03 / BR-02: hanya satu langkah maju yang sah; status final tidak punya aksi.
+export const NEXT_ACTION = {
+  MENUNGGU: { to: "DIPROSES", label: "Mulai Proses" },
+  DIPROSES: { to: "SIAP_DIAMBIL", label: "Tandai Siap Diambil" },
+  SIAP_DIAMBIL: { to: "SELESAI", label: "Serahkan & Selesai" },
+};
+
+// BR-01: pembatalan hanya diizinkan saat status masih MENUNGGU.
+export const canCancel = (status) => status === "MENUNGGU";

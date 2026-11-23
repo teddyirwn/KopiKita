@@ -12,6 +12,7 @@ export const useOrderStore = create((set, get) => ({
   error: null,
   newOrderIds: [],
   lastSyncedAt: null,
+  pendingOrderId: null,
   pollTimer: null,
   muted: false,
 
@@ -20,7 +21,13 @@ export const useOrderStore = create((set, get) => ({
   toggleMute: () => set((state) => ({ muted: !state.muted })),
 
   setOutletId: (outletId) =>
-    set({ outletId, orders: [], newOrderIds: [], status: "idle" }),
+    set({
+      outletId,
+      orders: [],
+      newOrderIds: [],
+      pendingOrderId: null,
+      status: "idle",
+    }),
 
   acknowledgeNew: () => set({ newOrderIds: [] }),
 
@@ -87,6 +94,29 @@ export const useOrderStore = create((set, get) => ({
     get().stopPolling();
     get().loadOrders();
     set({ pollTimer: setInterval(() => get().loadOrders(), 5000) });
+  },
+
+  // FE-03: aksi terkunci (BR-02) + konflik status (BR-01). Sukses maupun gagal
+  // selalu menyegarkan antrean supaya kartu basi tidak bisa diklik ulang.
+  setOrderStatus: async (orderId, status) => {
+    set({ pendingOrderId: orderId });
+    try {
+      const { data } = await api.patch(`/admin/orders/${orderId}/status`, {
+        status,
+      });
+      await get().loadOrders();
+      return { ok: true, message: data.message ?? "Status pesanan diperbarui." };
+    } catch (error) {
+      await get().loadOrders();
+      return {
+        ok: false,
+        message:
+          error.response?.data?.error?.message ??
+          "Gagal mengubah status pesanan.",
+      };
+    } finally {
+      set({ pendingOrderId: null });
+    }
   },
 
   stopPolling: () => {
