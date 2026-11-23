@@ -1,0 +1,42 @@
+/* Token KopiKita — subset DESIGN.md yang dipakai layar web saat ini. */
+:root {
+  --kk-font-body: "Work Sans", ui-sans-serif, system-ui, sans-serif;
+  --kk-font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --kk-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --kk-bg-canvas: #ffeee6;
+  --kk-bg-surface: #ffffff;
+  --kk-bg-surface-subtle: #fff7f3;
+
+  --kk-text-primary: #171412;
+  --kk-text-secondary: #5c4f47;
+
+  --kk-brand-primary: #ff7f43;
+  --kk-on-brand-primary: #171412;
+  --kk-brand-primary-text: #b84214;
+  --kk-brand-secondary: #254dd1;
+  --kk-on-brand-secondary: #ffffff;
+  --kk-focus-ring: #254dd1;
+
+  --kk-radius-sm: 8px;
+  --kk-radius-md: 12px;
+  --kk-radius-lg: 16px;
+
+  --kk-shadow-card: 0 12px 32px rgba(23, 20, 18, 0.08);
+
+  --kk-duration-fast: 120ms;
+  --kk-duration-normal: 200ms;
+  --kk-ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:focus-visible {
+  outline: 2px solid var(--kk-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --kk-duration-fast: 0ms;
+    --kk-duration-normal: 0ms;
+  }
+}

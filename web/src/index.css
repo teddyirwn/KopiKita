@@ -1,2 +1,44 @@
 @import "tailwindcss";
-@plugin "daisyui";
+@import "./tokens.css";
+@plugin "daisyui" {
+  themes: false;
+}
+@plugin "daisyui/theme" {
+  name: "kopikita";
+  default: true;
+  color-scheme: light;
+
+  --color-base-100: #ffffff;
+  --color-base-200: #fff7f3;
+  --color-base-300: #ffeee6;
+  --color-base-content: #171412;
+
+  --color-primary: #ff7f43;
+  --color-primary-content: #171412;
+  --color-secondary: #254dd1;
+  --color-secondary-content: #ffffff;
+  --color-accent: #85a5f2;
+  --color-accent-content: #171412;
+  --color-neutral: #171412;
+  --color-neutral-content: #faf6f3;
+
+  --color-success: #115e3b;
+  --color-success-content: #ffffff;
+  --color-error: #b42318;
+  --color-error-content: #ffffff;
+  --color-warning: #b84214;
+  --color-warning-content: #fff4ed;
+
+  --radius-field: 0.5rem;
+  --radius-box: 1rem;
+  --radius-selector: 2rem;
+
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+@theme {
+  --font-sans: "Work Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
