@@ -123,7 +123,7 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | **`outlets`** | `id`, `code`, `name`, `location_detail`, `open_time` (`07:00:00`), `close_time` (`17:00:00`), `is_active` | `PK (id)`, `UNIQUE (code)` | Menjadi acuan lokasi dan jam operasional `07.00–17.00 WIB` (**BR-07**). Terhubung `1:N` ke `users` (staf), `outlet_menus`, dan `orders`. |
 | **`users`** | `id`, `name`, `email`, `phone_number` (`VARCHAR(20)`), `password_hash`, `role` (`customer`, `barista`, `admin`), `outlet_id` (`NULL` untuk customer/admin), `is_active` | `PK (id)`, `UNIQUE (email)`, `INDEX (role, outlet_id)`, `FK (outlet_id) -> outlets.id` | Memisahkan hak akses RBAC. `phone_number` wajib bagi `customer` (`NULLABLE` untuk staf) agar barista dapat menghubungi pelanggan jika pesanan harus dibatalkan saat stok habis (**BR-04**). |
-| **`categories`** | `id`, `name`, `slug`, `icon` (`VARCHAR(100)`, `NULLABLE`), `sort_order` | `PK (id)`, `UNIQUE (slug)`, `INDEX (sort_order)` | Mengelompokkan 12 menu awal ke dalam 4 kategori (`Kopi Susu`, `Kopi Klasik`, `Non-Kopi`, `Roti & Camilan`), dengan `icon` menyimpan identifier ikon Phosphor (`DESIGN.md` §5.1) atau path ikon kategori. |
+| **`categories`** | `id`, `name`, `slug`, `icon` (`VARCHAR(100)`, `NULLABLE`), `sort_order` | `PK (id)`, `UNIQUE (slug)`, `INDEX (sort_order)` | Mengelompokkan 12 menu awal ke dalam 4 kategori (`Kopi Susu`, `Kopi Klasik`, `Non-Kopi`, `Roti & Camilan`), dengan `icon` menyimpan identifier ikon Lucide (`coffee`, `cup-soda`, `croissant`) atau path ikon kategori. |
 | **`menus`** | `id`, `category_id`, `code`, `name`, `description`, `base_price` (`INT UNSIGNED`), `image_url` (`VARCHAR(255)`, `NULLABLE`), `is_active`, `deleted_at` | `PK (id)`, `UNIQUE (code)`, `INDEX (category_id, is_active)`, `FK (category_id) -> categories.id` | Master menu, URL/path gambar thumbnail menu (`image_url`, `NULL` fallback ke ikon placeholder `Coffee`), dan harga dasar dalam IDR penuh (tanpa desimal). Soft delete (`deleted_at`) menjaga integritas riwayat pesanan lama. |
 | **`outlet_menus`** | `id`, `outlet_id`, `menu_id`, `is_available`, `updated_at` | `PK (id)`, `UNIQUE uq_outlet_menus (outlet_id, menu_id)`, `INDEX (outlet_id, is_available)` | Mengelola status **"Habis"** secara independen per outlet (**BR-04**) tanpa memengaruhi outlet lainnya. |
 | **`orders`** | `id`, `outlet_id`, `customer_id`, `pickup_code` (`CHAR(6)`), `pickup_date` (`DATE`), `status`, `total_amount` (`INT UNSIGNED`), `customer_note`, `cancel_reason`, `cancelled_at`, `created_at` | `PK (id)`, `UNIQUE uq_orders_pickup_date_code (pickup_date, pickup_code)`, `INDEX idx_orders_outlet_status_created (outlet_id, status, created_at)`, `INDEX idx_orders_customer_created (customer_id, created_at)` | Menjamin kode pengambilan 6 karakter unik per hari (**BR-06**), urutan antrean FIFO barista di jam sibuk, serta status siklus pesanan (**BR-01**, **BR-02**). |
@@ -263,7 +263,7 @@ erDiagram
         "base_price": 22000,
         "image_url": "/storage/menus/mn-10.jpg",
         "is_available": false,
-        "category": { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "bread" }
+        "category": { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "croissant" }
       }
     ]
   }
@@ -452,9 +452,9 @@ erDiagram
   "meta": { "server_time": "2026-11-23T08:02:30+07:00" },
   "data": [
     { "id": 1, "slug": "kopi-susu", "name": "Kopi Susu", "icon": "coffee", "sort_order": 1 },
-    { "id": 2, "slug": "kopi-klasik", "name": "Kopi Klasik", "icon": "coffee-bean", "sort_order": 2 },
-    { "id": 3, "slug": "non-kopi", "name": "Non-Kopi", "icon": "leaf", "sort_order": 3 },
-    { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "bread", "sort_order": 4 }
+    { "id": 2, "slug": "kopi-klasik", "name": "Kopi Klasik", "icon": "coffee", "sort_order": 2 },
+    { "id": 3, "slug": "non-kopi", "name": "Non-Kopi", "icon": "cup-soda", "sort_order": 3 },
+    { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "croissant", "sort_order": 4 }
   ]
 }
 ```
@@ -625,7 +625,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 | `API-04` | Endpoint Katalog Outlet/Menu, Toggle Stok per Outlet (`BR-04`) & CRUD Menu Admin (`BR-05`) | `API` | `@backend-dev` | `API-03` |
 | `API-05` | Endpoint Buat Pesanan & Pembatalan Pelanggan (`BR-01`, `BR-03`–`BR-07`) | `API` | `@backend-dev` | `API-04` |
 | `API-06` | Endpoint Antrean Barista FIFO (+ Kontak HP), State Machine (`PATCH`) & Feature Tests 7 Aturan | `API` | `@backend-dev` | `API-05` |
-| `FE-01` | Setup Proyek React, Integrasi `design/tokens.css`, Phosphor Icons & Login Staf | `frontend` | `@frontend-dev` | `API-02` |
+| `FE-01` | Setup Proyek React, Integrasi `design/tokens.css`, Lucide Icons & Login Staf | `frontend` | `@frontend-dev` | `API-02` |
 | `FE-02` | Layar Antrean Pesanan Masuk per Outlet (FIFO 3 Kolom, Auto-Refresh 5s, Cari Kode, Kontak HP) | `frontend` | `@frontend-dev` | `FE-01` |
 | `FE-03` | Aksi Ubah Status Terkunci (`BR-02`), Pembatalan di `MENUNGGU` & Penanganan Konflik | `frontend` | `@frontend-dev` | `FE-02` |
 | `FE-04` | Halaman Toggle Stok Menu 1-Klik (`BR-04`) & Manajemen CRUD Menu/Kategori Admin | `frontend` | `@frontend-dev` | `FE-01` |
@@ -684,7 +684,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 #### 7. `[FE-01]` Setup Proyek React, Token CSS & Autentikasi Staf
 - **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `API-02`
 - **Kriteria Selesai:**
-  - [ ] Proyek React terhubung ke `VITE_API_BASE_URL` (Mock API saat dev) dan mengimpor `design/tokens.css`, Google Fonts (`Outfit`, `Work Sans`, `JetBrains Mono`), serta `@phosphor-icons/react`.
+  - [ ] Proyek React terhubung ke `VITE_API_BASE_URL` (Mock API saat dev) dan mengimpor `design/tokens.css`, Google Fonts (`Outfit`, `Work Sans`, `JetBrains Mono`), serta `lucide-react`.
   - [ ] Halaman login memvalidasi kredensial staf (`barista` / `admin`), menyimpan sesi aman, dan menolak akun `customer`.
   - [ ] Barista otomatis terkunci ke outlet penugasannya, sedangkan Admin memiliki *outlet switcher* untuk berpindah antara `OUT-01`, `OUT-02`, dan `OUT-03`.
 
