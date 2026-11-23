@@ -14,7 +14,7 @@ const HomePage = () => {
     try {
       await api.post("/auth/logout");
     } catch {
-      // mock tidak mencabut token; sesi lokal tetap dibersihkan
+      // backend / jaringan gagal: sesi lokal tetap dibersihkan
     }
     clearSession();
     navigate("/login", { replace: true });
