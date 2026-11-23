@@ -13,7 +13,7 @@ components:
   securitySchemes:
     BearerAuth:
       type: http
-      scheme: bearer
+      scheme: bearer ,
       bearerFormat: Sanctum
 
   parameters:
