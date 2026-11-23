@@ -59,6 +59,7 @@ erDiagram
         bigint id PK
         varchar name
         varchar slug UK
+        varchar icon
         int sort_order
     }
 
@@ -69,6 +70,7 @@ erDiagram
         varchar name
         text description
         int base_price
+        varchar image_url
         boolean is_active
         timestamp deleted_at
     }
@@ -121,8 +123,8 @@ erDiagram
 | :--- | :--- | :--- | :--- |
 | **`outlets`** | `id`, `code`, `name`, `location_detail`, `open_time` (`07:00:00`), `close_time` (`17:00:00`), `is_active` | `PK (id)`, `UNIQUE (code)` | Menjadi acuan lokasi dan jam operasional `07.00–17.00 WIB` (**BR-07**). Terhubung `1:N` ke `users` (staf), `outlet_menus`, dan `orders`. |
 | **`users`** | `id`, `name`, `email`, `phone_number` (`VARCHAR(20)`), `password_hash`, `role` (`customer`, `barista`, `admin`), `outlet_id` (`NULL` untuk customer/admin), `is_active` | `PK (id)`, `UNIQUE (email)`, `INDEX (role, outlet_id)`, `FK (outlet_id) -> outlets.id` | Memisahkan hak akses RBAC. `phone_number` wajib bagi `customer` (`NULLABLE` untuk staf) agar barista dapat menghubungi pelanggan jika pesanan harus dibatalkan saat stok habis (**BR-04**). |
-| **`categories`** | `id`, `name`, `slug`, `sort_order` | `PK (id)`, `UNIQUE (slug)`, `INDEX (sort_order)` | Mengelompokkan 12 menu awal ke dalam 4 kategori (`Kopi Susu`, `Kopi Klasik`, `Non-Kopi`, `Roti & Camilan`). |
-| **`menus`** | `id`, `category_id`, `code`, `name`, `description`, `base_price` (`INT UNSIGNED`), `is_active`, `deleted_at` | `PK (id)`, `UNIQUE (code)`, `INDEX (category_id, is_active)`, `FK (category_id) -> categories.id` | Master menu & harga dasar dalam IDR penuh (tanpa desimal). Soft delete (`deleted_at`) menjaga integritas riwayat pesanan lama. |
+| **`categories`** | `id`, `name`, `slug`, `icon` (`VARCHAR(100)`, `NULLABLE`), `sort_order` | `PK (id)`, `UNIQUE (slug)`, `INDEX (sort_order)` | Mengelompokkan 12 menu awal ke dalam 4 kategori (`Kopi Susu`, `Kopi Klasik`, `Non-Kopi`, `Roti & Camilan`), dengan `icon` menyimpan identifier ikon Phosphor (`DESIGN.md` §5.1) atau path ikon kategori. |
+| **`menus`** | `id`, `category_id`, `code`, `name`, `description`, `base_price` (`INT UNSIGNED`), `image_url` (`VARCHAR(255)`, `NULLABLE`), `is_active`, `deleted_at` | `PK (id)`, `UNIQUE (code)`, `INDEX (category_id, is_active)`, `FK (category_id) -> categories.id` | Master menu, URL/path gambar thumbnail menu (`image_url`, `NULL` fallback ke ikon placeholder `Coffee`), dan harga dasar dalam IDR penuh (tanpa desimal). Soft delete (`deleted_at`) menjaga integritas riwayat pesanan lama. |
 | **`outlet_menus`** | `id`, `outlet_id`, `menu_id`, `is_available`, `updated_at` | `PK (id)`, `UNIQUE uq_outlet_menus (outlet_id, menu_id)`, `INDEX (outlet_id, is_available)` | Mengelola status **"Habis"** secara independen per outlet (**BR-04**) tanpa memengaruhi outlet lainnya. |
 | **`orders`** | `id`, `outlet_id`, `customer_id`, `pickup_code` (`CHAR(6)`), `pickup_date` (`DATE`), `status`, `total_amount` (`INT UNSIGNED`), `customer_note`, `cancel_reason`, `cancelled_at`, `created_at` | `PK (id)`, `UNIQUE uq_orders_pickup_date_code (pickup_date, pickup_code)`, `INDEX idx_orders_outlet_status_created (outlet_id, status, created_at)`, `INDEX idx_orders_customer_created (customer_id, created_at)` | Menjamin kode pengambilan 6 karakter unik per hari (**BR-06**), urutan antrean FIFO barista di jam sibuk, serta status siklus pesanan (**BR-01**, **BR-02**). |
 | **`order_items`** | `id`, `order_id`, `menu_id`, `menu_name_snapshot`, `unit_price_snapshot` (`INT UNSIGNED`), `quantity` (`TINYINT UNSIGNED`), `subtotal` (`INT UNSIGNED`) | `PK (id)`, `INDEX (order_id)`, `CHECK (quantity BETWEEN 1 AND 5)` | Menegakkan batas maksimal 5 porsi per menu (**BR-03**) dan membekukan harga saat checkout agar perubahan harga menu di masa depan tidak mengubah pesanan lama (**BR-05**). |
@@ -149,8 +151,8 @@ erDiagram
 | **Auth** | `POST` | `/api/v1/auth/logout` | Semua terautentikasi | Mencabut token sesi aktif. |
 | **Auth** | `GET` | `/api/v1/auth/me` | Semua terautentikasi | Mengambil profil pengguna login beserta `meta.server_time`. |
 | **Katalog** | `GET` | `/api/v1/outlets` | Semua terautentikasi | Daftar 3 outlet beserta jam buka dan flag `is_open_now` (**BR-07**). |
-| **Katalog** | `GET` | `/api/v1/categories` | Semua terautentikasi | Daftar 4 kategori menu terurut berdasarkan `sort_order`. |
-| **Katalog** | `GET` | `/api/v1/outlets/{outletId}/menus` | Semua terautentikasi | Daftar menu per outlet lengkap dengan `is_available` (**BR-04**); dukung `?category_id=` & `?search=`. |
+| **Katalog** | `GET` | `/api/v1/categories` | Semua terautentikasi | Daftar 4 kategori menu terurut berdasarkan `sort_order` beserta `icon`. |
+| **Katalog** | `GET` | `/api/v1/outlets/{outletId}/menus` | Semua terautentikasi | Daftar menu per outlet lengkap dengan `image_url` dan `is_available` (**BR-04**); dukung `?category_id=` & `?search=`. |
 | **Pesanan (Mobile)** | `POST` | `/api/v1/orders` | `customer` | Membuat pesanan baru; menegakkan **BR-03, BR-04, BR-05, BR-06, BR-07**. |
 | **Pesanan (Mobile)** | `GET` | `/api/v1/orders` | `customer` | Daftar pesanan milik pelanggan login; filter `?scope=active` atau `?scope=history`. |
 | **Pesanan (Mobile)** | `GET` | `/api/v1/orders/{orderId}` | `customer` | Detail pesanan milik sendiri (item snapshot, pickup code, log status). |
@@ -158,8 +160,8 @@ erDiagram
 | **Operasional (Web)** | `GET` | `/api/v1/admin/outlets/{outletId}/orders` | `barista`, `admin` | Antrean FIFO per outlet beserta `customer` (`name`, `phone_number`) untuk kontak pembatalan (**BR-04**); filter `?status=`, `?pickup_code=`, `?date=today`. Barista dibatasi ke `outlet_id` miliknya. |
 | **Operasional (Web)** | `PATCH` | `/api/v1/admin/orders/{orderId}/status` | `barista`, `admin` | Mengubah status sesuai transisi sah (**BR-01, BR-02**) menggunakan `SELECT ... FOR UPDATE`. |
 | **Operasional (Web)** | `PATCH` | `/api/v1/admin/outlets/{outletId}/menus/{menuId}/availability` | `barista`, `admin` | Toggle cepat status `is_available` (`true`/`false`) per outlet (**BR-04**). |
-| **Master Menu (Web)** | `POST` | `/api/v1/admin/menus` | `admin` | Menambah menu baru dan menginisialisasi `outlet_menus` di 3 outlet. |
-| **Master Menu (Web)** | `PUT` | `/api/v1/admin/menus/{menuId}` | `admin` | Mengubah detail/harga menu tanpa mengubah pesanan lama (**BR-05**). |
+| **Master Menu (Web)** | `POST` | `/api/v1/admin/menus` | `admin` | Menambah menu baru (termasuk detail gambar `image_url`) dan menginisialisasi `outlet_menus` di 3 outlet. |
+| **Master Menu (Web)** | `PUT` | `/api/v1/admin/menus/{menuId}` | `admin` | Mengubah detail/gambar (`image_url`)/harga menu tanpa mengubah pesanan lama (**BR-05**). |
 | **Master Menu (Web)** | `DELETE` | `/api/v1/admin/menus/{menuId}` | `admin` | Soft delete menu agar tidak bisa dipesan lagi tanpa merusak data historis. |
 
 ### 3.3 Contoh Request & Response Endpoint Inti
@@ -249,8 +251,9 @@ erDiagram
         "name": "Es Kopi Susu Gula Aren",
         "description": "Espresso house blend, susu segar, dan gula aren organik.",
         "base_price": 22000,
+        "image_url": "/storage/menus/mn-01.jpg",
         "is_available": true,
-        "category": { "id": 1, "slug": "kopi-susu", "name": "Kopi Susu" }
+        "category": { "id": 1, "slug": "kopi-susu", "name": "Kopi Susu", "icon": "coffee" }
       },
       {
         "id": 10,
@@ -258,8 +261,9 @@ erDiagram
         "name": "Butter Croissant",
         "description": "Pastry renyah berlapis dengan mentega Prancis panggang hangat.",
         "base_price": 22000,
+        "image_url": "/storage/menus/mn-10.jpg",
         "is_available": false,
-        "category": { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan" }
+        "category": { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "bread" }
       }
     ]
   }
@@ -436,6 +440,22 @@ erDiagram
     "menu_name": "Butter Croissant",
     "is_available": false
   }
+}
+```
+
+#### 9. `GET /api/v1/categories` (Daftar Kategori & Ikon)
+**Response `200 OK`:**
+```json
+{
+  "success": true,
+  "message": "Daftar kategori berhasil dimuat",
+  "meta": { "server_time": "2026-11-23T08:02:30+07:00" },
+  "data": [
+    { "id": 1, "slug": "kopi-susu", "name": "Kopi Susu", "icon": "coffee", "sort_order": 1 },
+    { "id": 2, "slug": "kopi-klasik", "name": "Kopi Klasik", "icon": "coffee-bean", "sort_order": 2 },
+    { "id": 3, "slug": "non-kopi", "name": "Non-Kopi", "icon": "leaf", "sort_order": 3 },
+    { "id": 4, "slug": "roti-camilan", "name": "Roti & Camilan", "icon": "bread", "sort_order": 4 }
+  ]
 }
 ```
 
@@ -621,8 +641,8 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** Tidak ada
 - **Kriteria Selesai:**
   - [ ] Proyek Laravel API dikonfigurasi pada zona waktu `Asia/Jakarta` dan seluruh 8 tabel (`outlets`, `users`, `categories`, `menus`, `outlet_menus`, `orders`, `order_items`, `order_status_logs`) termigrasi sukses di MySQL InnoDB.
-  - [ ] Kolom `users.phone_number` (`VARCHAR(20)`), `UNIQUE (pickup_date, pickup_code)` pada `orders`, `UNIQUE (outlet_id, menu_id)` pada `outlet_menus`, serta `CHECK (quantity BETWEEN 1 AND 5)` pada `order_items` aktif di skema DB.
-  - [ ] `php artisan migrate:fresh --seed` mengisi tepat **3 outlet**, **4 kategori**, **12 menu**, **36 kombinasi `outlet_menus`** (termasuk `MN-10` habis di `OUT-01` dan `MN-07` habis di `OUT-02`), serta 4 akun uji (`customer1` dengan nomor HP, 2 `barista`, 1 `admin`).
+  - [ ] Kolom `users.phone_number` (`VARCHAR(20)`), `categories.icon` (`VARCHAR(100)`, `NULLABLE`), `menus.image_url` (`VARCHAR(255)`, `NULLABLE`), `UNIQUE (pickup_date, pickup_code)` pada `orders`, `UNIQUE (outlet_id, menu_id)` pada `outlet_menus`, serta `CHECK (quantity BETWEEN 1 AND 5)` pada `order_items` aktif di skema DB.
+  - [ ] `php artisan migrate:fresh --seed` mengisi tepat **3 outlet**, **4 kategori** (beserta `icon`), **12 menu** (beserta `image_url`), **36 kombinasi `outlet_menus`** (termasuk `MN-10` habis di `OUT-01` dan `MN-07` habis di `OUT-02`), serta 4 akun uji (`customer1` dengan nomor HP, 2 `barista`, 1 `admin`).
 
 #### 2. `[API-02]` Spesifikasi OpenAPI 3.0 & Mock API Paralel (P0)
 - **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** Tidak ada
@@ -642,9 +662,9 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-03`
 - **Kriteria Selesai:**
   - [ ] `GET /api/v1/outlets` menghitung `is_open_now` berdasarkan waktu server `07:00:00–17:00:00 WIB` (**BR-07**).
-  - [ ] `GET /api/v1/categories` dan `GET /api/v1/outlets/{outletId}/menus` mendukung filter `category_id` dan `search`, serta mengembalikan `is_available` per outlet (**BR-04**).
+  - [ ] `GET /api/v1/categories` mengembalikan daftar kategori beserta `icon`, dan `GET /api/v1/outlets/{outletId}/menus` mendukung filter `category_id` dan `search`, serta mengembalikan `image_url` dan `is_available` per outlet (**BR-04**).
   - [ ] `PATCH /api/v1/admin/outlets/{outletId}/menus/{menuId}/availability` mengubah stok 1 outlet tanpa mengubah outlet lain.
-  - [ ] `POST`, `PUT`, dan `DELETE` (soft delete) pada `/api/v1/admin/menus` hanya dapat diakses `admin`; menambah menu baru otomatis menginisialisasi `outlet_menus` di seluruh 3 outlet, dan mengubah harga menu tidak menyentuh `order_items` lama (**BR-05**).
+  - [ ] `POST`, `PUT`, dan `DELETE` (soft delete) pada `/api/v1/admin/menus` (termasuk field gambar `image_url`) hanya dapat diakses `admin`; menambah menu baru otomatis menginisialisasi `outlet_menus` di seluruh 3 outlet, dan mengubah harga menu tidak menyentuh `order_items` lama (**BR-05**).
 
 #### 5. `[API-05]` Endpoint Buat Pesanan (`POST /orders`) & Pembatalan Pelanggan
 - **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-04`
@@ -686,7 +706,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `FE-01`
 - **Kriteria Selesai:**
   - [ ] Tab **"Stok Menu Outlet"** tersedia untuk `barista` dan `admin` untuk mengganti status `Tersedia` / `Habis` per outlet dalam 1 klik (**BR-04**).
-  - [ ] Halaman **"Master Menu & Kategori"** hanya tampil untuk `admin` dengan fitur tambah, edit harga/deskripsi, dan hapus menu.
+  - [ ] Halaman **"Master Menu & Kategori"** hanya tampil untuk `admin` dengan fitur tambah, edit harga/deskripsi/gambar (`image_url` beserta pratinjau gambar), pengelolaan `icon` kategori, dan hapus menu.
   - [ ] Modal edit harga menu menampilkan teks pengingat bahwa perubahan harga tidak mengubah pesanan yang sudah dibuat (**BR-05**).
 
 #### 11. `[MOB-01]` Setup Flutter, Tema `DESIGN.md`, Env Mock API & Auth Pelanggan
@@ -700,7 +720,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-01`
 - **Kriteria Selesai:**
   - [ ] Layar pilih outlet menampilkan ke-3 outlet dengan indikator status `BUKA` / `TUTUP` berdasar `is_open_now` dari server (**BR-07**).
-  - [ ] Layar katalog menampilkan filter tab **4 kategori**, kolom pencarian menu, serta daftar menu outlet aktif.
+  - [ ] Layar katalog menampilkan filter tab **4 kategori** beserta `icon` masing-masing kategori, kolom pencarian menu, serta daftar menu outlet aktif dengan thumbnail gambar dari `image_url` (fallback ke ikon placeholder `Coffee` bila `null`).
   - [ ] Menu berstatus `is_available = false` tampil redup (`opacity: 0.58`) dengan badge **"Habis"** dan tombol tambah dinonaktifkan (**BR-04**); seluruh target sentuh minimal `44pt` / `48dp`.
 
 #### 13. `[MOB-03]` Manajemen Keranjang Belanja & Validasi Batas Porsi
