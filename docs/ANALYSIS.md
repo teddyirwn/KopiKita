@@ -618,28 +618,28 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 ### 5.3 Detail Issue & Kriteria Selesai (*Acceptance Criteria*)
 
 #### 1. `[API-01]` Setup Laravel API, Migrasi MySQL 8 Tabel & Seeder
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** Tidak ada
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** Tidak ada
 - **Kriteria Selesai:**
   - [ ] Proyek Laravel API dikonfigurasi pada zona waktu `Asia/Jakarta` dan seluruh 8 tabel (`outlets`, `users`, `categories`, `menus`, `outlet_menus`, `orders`, `order_items`, `order_status_logs`) termigrasi sukses di MySQL InnoDB.
   - [ ] Kolom `users.phone_number` (`VARCHAR(20)`), `UNIQUE (pickup_date, pickup_code)` pada `orders`, `UNIQUE (outlet_id, menu_id)` pada `outlet_menus`, serta `CHECK (quantity BETWEEN 1 AND 5)` pada `order_items` aktif di skema DB.
   - [ ] `php artisan migrate:fresh --seed` mengisi tepat **3 outlet**, **4 kategori**, **12 menu**, **36 kombinasi `outlet_menus`** (termasuk `MN-10` habis di `OUT-01` dan `MN-07` habis di `OUT-02`), serta 4 akun uji (`customer1` dengan nomor HP, 2 `barista`, 1 `admin`).
 
 #### 2. `[API-02]` Spesifikasi OpenAPI 3.0 & Mock API Paralel (P0)
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** Tidak ada
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** Tidak ada
 - **Kriteria Selesai:**
   - [ ] File `openapi.yaml` mencakup seluruh 17 endpoint v1 lengkap dengan skema envelope sukses/error sesuai Bagian 3.
   - [ ] Mock API berjalan lokal (mis. Prism / Mockoon / JSON Server) memuat fixture identik 3 outlet, 4 kategori, dan 12 menu.
   - [ ] Mendukung header `X-Mock-Scenario` untuk menyimulasikan error `OUTLET_CLOSED`, `MENU_UNAVAILABLE`, `MAX_QUANTITY_EXCEEDED`, `INVALID_STATUS_TRANSITION`, dan `ORDER_CANNOT_BE_CANCELLED`.
 
 #### 3. `[API-03]` Autentikasi Laravel Sanctum & Kontrol Akses RBAC
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** `API-01`
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-01`
 - **Kriteria Selesai:**
   - [ ] Endpoint `POST /api/v1/auth/register` memvalidasi dan menyimpan `phone_number` (wajib format nomor HP Indonesia) untuk akun `customer` baru.
   - [ ] Endpoint `login`, `logout`, dan `me` berfungsi dengan Bearer Token Sanctum dan menyertakan `meta.server_time`.
   - [ ] Middleware/Policy menolak `customer` mengakses `/api/v1/admin/*` (`403 FORBIDDEN`) dan menolak `barista` mengakses data outlet selain `outlet_id` miliknya (`403 OUTLET_MISMATCH`).
 
 #### 4. `[API-04]` Endpoint Katalog, Toggle Stok per Outlet & CRUD Menu Admin
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** `API-03`
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-03`
 - **Kriteria Selesai:**
   - [ ] `GET /api/v1/outlets` menghitung `is_open_now` berdasarkan waktu server `07:00:00–17:00:00 WIB` (**BR-07**).
   - [ ] `GET /api/v1/categories` dan `GET /api/v1/outlets/{outletId}/menus` mendukung filter `category_id` dan `search`, serta mengembalikan `is_available` per outlet (**BR-04**).
@@ -647,7 +647,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
   - [ ] `POST`, `PUT`, dan `DELETE` (soft delete) pada `/api/v1/admin/menus` hanya dapat diakses `admin`; menambah menu baru otomatis menginisialisasi `outlet_menus` di seluruh 3 outlet, dan mengubah harga menu tidak menyentuh `order_items` lama (**BR-05**).
 
 #### 5. `[API-05]` Endpoint Buat Pesanan (`POST /orders`) & Pembatalan Pelanggan
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** `API-04`
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-04`
 - **Kriteria Selesai:**
   - [ ] `POST /api/v1/orders` menolak pesanan di luar `07:00:00–17:00:00 WIB` (`422 OUTLET_CLOSED`, **BR-07**).
   - [ ] Payload item digabungkan berdasarkan `menu_id` sebelum validasi sehingga duplikasi item > 5 tetap ditolak (`422 MAX_QUANTITY_EXCEEDED`, **BR-03**).
@@ -655,70 +655,70 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
   - [ ] `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, dan `POST /api/v1/orders/{id}/cancel` hanya berlaku untuk pemilik pesanan; pembatalan memakai `lockForUpdate()` dan hanya sukses jika status masih `MENUNGGU` (**BR-01**).
 
 #### 6. `[API-06]` Endpoint Antrean Barista, State Machine & Feature Tests 7 Aturan
-- **Label:** `API` · **Assignee:** `@backend-dev` · **Dependensi:** `API-05`
+- **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-05`
 - **Kriteria Selesai:**
   - [ ] `GET /api/v1/admin/outlets/{outletId}/orders` mengembalikan daftar terurut FIFO (`created_at ASC` untuk `MENUNGGU`), mendukung filter `status`, `pickup_code`, dan `date=today`, serta menyertakan `customer.name` dan `customer.phone_number`.
   - [ ] `PATCH /api/v1/admin/orders/{id}/status` memakai `lockForUpdate()`, hanya mengizinkan transisi sah sesuai matriks 5×5 (**BR-01, BR-02**), dan mencatat setiap transisi ke `order_status_logs`.
   - [ ] Seluruh 14 skenario uji QA pada `PRD.md` Bagian 10 (`QA-01` s.d. `QA-14`, termasuk batas jam `06:59:59`/`07:00:00`/`17:00:00`/`17:00:01` dan race condition) lulus 100% di PHPUnit/Pest.
 
 #### 7. `[FE-01]` Setup Proyek React, Token CSS & Autentikasi Staf
-- **Label:** `frontend` · **Assignee:** `@frontend-dev` · **Dependensi:** `API-02`
+- **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `API-02`
 - **Kriteria Selesai:**
   - [ ] Proyek React terhubung ke `VITE_API_BASE_URL` (Mock API saat dev) dan mengimpor `design/tokens.css`, Google Fonts (`Outfit`, `Work Sans`, `JetBrains Mono`), serta `@phosphor-icons/react`.
   - [ ] Halaman login memvalidasi kredensial staf (`barista` / `admin`), menyimpan sesi aman, dan menolak akun `customer`.
   - [ ] Barista otomatis terkunci ke outlet penugasannya, sedangkan Admin memiliki *outlet switcher* untuk berpindah antara `OUT-01`, `OUT-02`, dan `OUT-03`.
 
 #### 8. `[FE-02]` Layar Antrean Pesanan Masuk per Outlet (Order Queue Board)
-- **Label:** `frontend` · **Assignee:** `@frontend-dev` · **Dependensi:** `FE-01`
+- **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `FE-01`
 - **Kriteria Selesai:**
   - [ ] Papan antrean menampilkan 3 kolom aktif (`MENUNGGU` berurutan FIFO, `DIPROSES`, `SIAP_DIAMBIL`) plus tab `Riwayat Hari Ini` (`SELESAI`, `DIBATALKAN`).
   - [ ] Setiap kartu menampilkan kode pengambilan 6 karakter ukuran ≥ `28px` `JetBrains Mono`, item + kuantitas, catatan pelanggan, total `tabular-nums`, dan **nama + nomor HP pelanggan** (dengan tautan `tel:` / tombol salin 1-klik untuk kontak pembatalan **BR-04**).
   - [ ] Mendukung live search berdasarkan kode pengambilan 6 karakter dan auto-refresh polling setiap 5 detik tanpa memicu layout shift.
 
 #### 9. `[FE-03]` Aksi Ubah Status Terkunci (State-Locked) & Penanganan Konflik
-- **Label:** `frontend` · **Assignee:** `@frontend-dev` · **Dependensi:** `FE-02`
+- **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `FE-02`
 - **Kriteria Selesai:**
   - [ ] Kartu `MENUNGGU` hanya menampilkan tombol **Mulai Proses** (`→ DIPROSES`) dan **Batalkan** (`→ DIBATALKAN` dengan dialog konfirmasi); kartu `DIPROSES` hanya menampilkan **Tandai Siap Diambil**; kartu `SIAP_DIAMBIL` hanya menampilkan **Serahkan & Selesai** (**BR-02**).
   - [ ] Jika backend mengembalikan `409 ORDER_STATUS_CONFLICT` atau `422 ORDER_CANNOT_BE_CANCELLED` (mis. pelanggan terlanjur membatalkan), UI menampilkan notifikasi jelas dan langsung menyegarkan daftar antrean.
   - [ ] Seluruh kontrol aksi lulus kontras WCAG AA (`#171412` di atas `#FF7F43`, `#FFFFFF` di atas `#254DD1`) di Light Mode maupun Dark Mode.
 
 #### 10. `[FE-04]` Toggle Stok Menu 1-Klik & Manajemen CRUD Menu Admin
-- **Label:** `frontend` · **Assignee:** `@frontend-dev` · **Dependensi:** `FE-01`
+- **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `FE-01`
 - **Kriteria Selesai:**
   - [ ] Tab **"Stok Menu Outlet"** tersedia untuk `barista` dan `admin` untuk mengganti status `Tersedia` / `Habis` per outlet dalam 1 klik (**BR-04**).
   - [ ] Halaman **"Master Menu & Kategori"** hanya tampil untuk `admin` dengan fitur tambah, edit harga/deskripsi, dan hapus menu.
   - [ ] Modal edit harga menu menampilkan teks pengingat bahwa perubahan harga tidak mengubah pesanan yang sudah dibuat (**BR-05**).
 
 #### 11. `[MOB-01]` Setup Flutter, Tema `DESIGN.md`, Env Mock API & Auth Pelanggan
-- **Label:** `mobile` · **Assignee:** `@mobile-dev` · **Dependensi:** `API-02`
+- **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `API-02`
 - **Kriteria Selesai:**
   - [ ] Base URL API dikonfigurasi lewat `--dart-define=API_BASE_URL` agar dapat berpindah mulus dari Mock API ke Laravel API.
   - [ ] `ThemeData` Light & Dark Mode + `KopiKitaStatusColors` diimplementasikan persis sesuai nilai hex pada `DESIGN.md` (termasuk `onPrimary: #171412` pada `#FF7F43`) dengan `Outfit`, `Work Sans`, `JetBrains Mono`, dan `phosphor_flutter`.
   - [ ] Layar Register mewajibkan input `name`, `email`, `phone_number` (validasi format HP Indonesia), dan `password`; token disimpan di `flutter_secure_storage`.
 
 #### 12. `[MOB-02]` Layar Pilih 3 Outlet & Katalog Menu per Outlet
-- **Label:** `mobile` · **Assignee:** `@mobile-dev` · **Dependensi:** `MOB-01`
+- **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-01`
 - **Kriteria Selesai:**
   - [ ] Layar pilih outlet menampilkan ke-3 outlet dengan indikator status `BUKA` / `TUTUP` berdasar `is_open_now` dari server (**BR-07**).
   - [ ] Layar katalog menampilkan filter tab **4 kategori**, kolom pencarian menu, serta daftar menu outlet aktif.
   - [ ] Menu berstatus `is_available = false` tampil redup (`opacity: 0.58`) dengan badge **"Habis"** dan tombol tambah dinonaktifkan (**BR-04**); seluruh target sentuh minimal `44pt` / `48dp`.
 
 #### 13. `[MOB-03]` Manajemen Keranjang Belanja & Validasi Batas Porsi
-- **Label:** `mobile` · **Assignee:** `@mobile-dev` · **Dependensi:** `MOB-02`
+- **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-02`
 - **Kriteria Selesai:**
   - [ ] Keranjang menegakkan aturan 1 keranjang = 1 outlet (muncul dialog konfirmasi kosongkan keranjang jika user menambah menu dari outlet berbeda).
   - [ ] Stepper kuantitas per menu berhenti di angka `5` dengan umpan balik *"Maksimal 5 porsi per menu"* (**BR-03**), serta menyediakan field opsional `customer_note`.
   - [ ] Jika outlet tutup (`is_open_now = false`), tampil banner informatif jam buka `07.00–17.00 WIB` dan tombol checkout dinonaktifkan jelas (**BR-07**).
 
 #### 14. `[MOB-04]` Checkout Pre-Order & Tiket Kode Pengambilan 6 Karakter
-- **Label:** `mobile` · **Assignee:** `@mobile-dev` · **Dependensi:** `MOB-03`
+- **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-03`
 - **Kriteria Selesai:**
   - [ ] Menekan "Buat Pesanan" memanggil `POST /api/v1/orders`, mengosongkan keranjang saat sukses (`201`), dan membuka layar Tiket Pesanan Aktif.
   - [ ] Tiket menampilkan **Kode Pengambilan 6 Karakter** berukuran `32px` `JetBrains Mono` di atas kartu gelap `#171412` (`DESIGN.md` §6.2) serta rincian item & total `tabular-nums`.
   - [ ] Penolakan `OUTLET_CLOSED`, `MENU_UNAVAILABLE`, dan `MAX_QUANTITY_EXCEEDED` ditangani ramah tanpa menghapus item keranjang yang masih valid.
 
 #### 15. `[MOB-05]` Pantau Status Pesanan, Riwayat Snapshot & Pembatalan
-- **Label:** `mobile` · **Assignee:** `@mobile-dev` · **Dependensi:** `MOB-04`
+- **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-04`
 - **Kriteria Selesai:**
   - [ ] Layar detail pesanan aktif menampilkan stepper visual 4 tahap (`MENUNGGU` → `DIPROSES` → `SIAP_DIAMBIL` → `SELESAI`) dengan polling otomatis tiap 5–10 detik dan pull-to-refresh (berhenti polling saat mencapai status final).
   - [ ] Tombol **"Batalkan Pesanan"** hanya muncul ketika status `MENUNGGU`, menampilkan dialog konfirmasi, dan menangani konflik jika barista baru saja mengubah status menjadi `DIPROSES` (**BR-01**).
