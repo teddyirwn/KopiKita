@@ -48,6 +48,28 @@ class AppConfig {
     return uri.replace(queryParameters: queryParameters);
   }
 
+  /// Resolves full URLs or relative media paths (e.g. `/storage/menus/mn-01.jpg`)
+  /// against the origin of [apiBaseUrl]. Returns `null` when empty.
+  String? resolveMediaUrl(String? rawUrl) {
+    if (rawUrl == null) {
+      return null;
+    }
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final lower = trimmed.toLowerCase();
+    if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      return trimmed;
+    }
+    final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
+    final baseUri = Uri.tryParse(apiBaseUrl);
+    if (baseUri == null || !baseUri.hasScheme || baseUri.host.isEmpty) {
+      return trimmed;
+    }
+    return baseUri.resolve(normalizedPath).toString();
+  }
+
   static String _normalizeBaseUrl(String raw) {
     final trimmed = raw.trim();
     if (trimmed.endsWith('/')) {

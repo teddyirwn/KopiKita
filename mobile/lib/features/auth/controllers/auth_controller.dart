@@ -35,6 +35,8 @@ class AuthController extends ChangeNotifier {
   bool get isAuthenticated => _currentUser != null && _token != null;
   bool get useMockApi => _config.useMockApi;
   String get apiBaseUrl => _config.apiBaseUrl;
+  ApiClient get apiClient => _apiClient;
+  AppConfig get config => _config;
   ThemeMode get themeMode => _themeMode;
 
   /// Validates mandatory Indonesian mobile numbers (`08...`, `+628...`, or `628...`).
@@ -238,6 +240,26 @@ class AuthController extends ChangeNotifier {
       return;
     }
     _errorMessage = null;
+    notifyListeners();
+  }
+
+  /// Clears expired/unauthorized session state and surfaces a login prompt.
+  Future<void> handleUnauthorized([String? message]) async {
+    await _tokenStorage.clearSession();
+    _currentUser = null;
+    _token = null;
+    _errorMessage =
+        message ?? 'Sesi Anda telah berakhir. Silakan masuk kembali.';
+    notifyListeners();
+  }
+
+  void updateServerTime(String? rawServerTime) {
+    if (rawServerTime == null ||
+        rawServerTime.isEmpty ||
+        rawServerTime == _serverTime) {
+      return;
+    }
+    _serverTime = rawServerTime;
     notifyListeners();
   }
 
