@@ -37,7 +37,7 @@ class Outlet extends Model
 
     public function outletMenus(): HasMany
     {
-        return $this->hasMany(outletMenu::class);
+        return $this->hasMany(OutletMenu::class);
     }
 
     public function menus(): BelongsToMany
