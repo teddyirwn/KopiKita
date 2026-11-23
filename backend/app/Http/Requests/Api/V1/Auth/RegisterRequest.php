@@ -26,6 +26,10 @@ class RegisterRequest extends FormRequest
         return [
             'phone_number.required' => 'Nomor HP wajib diisi untuk akun pelanggan.',
             'phone_number.regex' => 'Format nomor HP Indonesia tidak valid (contoh: 081234567890).',
+            'password.required' => 'Kata sandi wajib diisi untuk akun pelanggan.',
+            'password.min' => 'Kata sandi harus memiliki minimal 8 karakter.',
+            'email.unique' => 'Email sudah digunakan. Silakan gunakan email lain.',
+            'email.email' => 'Format email tidak valid.',
         ];
     }
 }
