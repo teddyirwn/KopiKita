@@ -20,6 +20,7 @@ class Menu extends Model
         'category_id',
         'code',
         'name',
+        'image_url',
         'description',
         'base_price',
         'is_active',

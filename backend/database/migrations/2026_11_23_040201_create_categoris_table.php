@@ -12,6 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('name', 80);
             $table->string('slug', 100)->unique();
+            $table->string('icon')->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->timestamps();
 
