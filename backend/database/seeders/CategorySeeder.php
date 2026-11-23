@@ -1,0 +1,46 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Category;
+use Illuminate\Database\Seeder;
+
+class CategorySeeder extends Seeder
+{
+    public function run(): void
+    {
+        $categories = [
+            [
+                'id' => 1,
+                'slug' => 'kopi-susu',
+                'name' => 'Kopi Susu',
+                'sort_order' => 1,
+            ],
+            [
+                'id' => 2,
+                'slug' => 'kopi-klasik',
+                'name' => 'Kopi Klasik',
+                'sort_order' => 2,
+            ],
+            [
+                'id' => 3,
+                'slug' => 'non-kopi',
+                'name' => 'Non-Kopi',
+                'sort_order' => 3,
+            ],
+            [
+                'id' => 4,
+                'slug' => 'roti-camilan',
+                'name' => 'Roti & Camilan',
+                'sort_order' => 4,
+            ],
+        ];
+
+        foreach ($categories as $category) {
+            Category::updateOrCreate(
+                ['slug' => $category['slug']],
+                $category
+            );
+        }
+    }
+}
