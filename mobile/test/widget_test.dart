@@ -148,7 +148,8 @@ void main() {
 
       expect(find.text('Budi Santoso'), findsOneWidget);
       expect(find.text('081234567890'), findsOneWidget);
-      expect(find.text('Fondasi MOB-01 Aktif'), findsOneWidget);
+      expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
+      expect(find.text('KopiKita Sudirman Plaza'), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('logout_button')));
       await tester.pumpAndSettle();
@@ -239,6 +240,7 @@ void main() {
 
       expect(find.text('Budi Santoso'), findsOneWidget);
       expect(find.text('081398765432'), findsOneWidget);
+      expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
       authController.dispose();
     });
   });

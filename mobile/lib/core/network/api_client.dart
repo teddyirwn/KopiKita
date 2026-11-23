@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../features/auth/models/user_model.dart';
+import '../../features/catalog/models/category_model.dart';
+import '../../features/catalog/models/menu_model.dart';
+import '../../features/catalog/models/outlet_model.dart';
 import '../config/app_config.dart';
 import 'api_exception.dart';
 import 'api_response.dart';
@@ -42,18 +45,48 @@ class _MockUserRecord {
   final String password;
 }
 
+class _MockMenuSeed {
+  const _MockMenuSeed({
+    required this.id,
+    required this.categoryId,
+    required this.code,
+    required this.name,
+    required this.description,
+    required this.imageUrl,
+    required this.basePrice,
+  });
+
+  final int id;
+  final int categoryId;
+  final String code;
+  final String name;
+  final String description;
+  final String? imageUrl;
+  final int basePrice;
+}
+
 /// Central HTTP + In-App Mock API client for KopiKita `/api/v1`.
 class ApiClient {
   ApiClient({
     required this.config,
     http.Client? httpClient,
     DateTime Function()? nowProvider,
+    Map<int, bool>? mockOutletOpenOverrides,
+    Set<String>? mockUnavailableKeys,
   })  : _httpClient = httpClient ?? http.Client(),
-        _nowProvider = nowProvider ?? DateTime.now;
+        _nowProvider = nowProvider ?? DateTime.now,
+        _mockOutletOpenOverrides = Map<int, bool>.unmodifiable(
+          mockOutletOpenOverrides ?? const <int, bool>{},
+        ),
+        _mockUnavailableKeys = Set<String>.unmodifiable(
+          mockUnavailableKeys ?? const <String>{'1_10', '2_7'},
+        );
 
   final AppConfig config;
   final http.Client _httpClient;
   final DateTime Function() _nowProvider;
+  final Map<int, bool> _mockOutletOpenOverrides;
+  final Set<String> _mockUnavailableKeys;
 
   // In-memory mock store synced with `mock-api/server.php` and PRD §7.4.
   final List<_MockUserRecord> _mockUsers = <_MockUserRecord>[
@@ -104,6 +137,183 @@ class ApiClient {
   final Map<String, int> _mockTokens = <String, int>{};
   int _nextMockUserId = 15;
   int _mockTokenCounter = 1;
+
+  static const List<OutletModel> _mockOutlets = <OutletModel>[
+    OutletModel(
+      id: 1,
+      code: 'OUT-01',
+      name: 'KopiKita Sudirman Plaza',
+      locationDetail: 'Lobby Utara, Gedung Sudirman Plaza',
+      openTime: '07:00:00',
+      closeTime: '17:00:00',
+      isOpenNow: true,
+    ),
+    OutletModel(
+      id: 2,
+      code: 'OUT-02',
+      name: 'KopiKita Kuningan Tower',
+      locationDetail: 'Lt. 2 Food Promenade, Menara Kuningan',
+      openTime: '07:00:00',
+      closeTime: '17:00:00',
+      isOpenNow: true,
+    ),
+    OutletModel(
+      id: 3,
+      code: 'OUT-03',
+      name: 'KopiKita SCBD Hub',
+      locationDetail: 'Lt. Mezzanine, Gedung SCBD Office Hub',
+      openTime: '07:00:00',
+      closeTime: '17:00:00',
+      isOpenNow: true,
+    ),
+  ];
+
+  static const List<CategoryModel> _mockCategories = <CategoryModel>[
+    CategoryModel(
+      id: 1,
+      slug: 'kopi-susu',
+      name: 'Kopi Susu',
+      icon: 'coffee',
+      sortOrder: 1,
+    ),
+    CategoryModel(
+      id: 2,
+      slug: 'kopi-klasik',
+      name: 'Kopi Klasik',
+      icon: 'coffee-bean',
+      sortOrder: 2,
+    ),
+    CategoryModel(
+      id: 3,
+      slug: 'non-kopi',
+      name: 'Non-Kopi',
+      icon: 'cup-soda',
+      sortOrder: 3,
+    ),
+    CategoryModel(
+      id: 4,
+      slug: 'roti-camilan',
+      name: 'Roti & Camilan',
+      icon: 'croissant',
+      sortOrder: 4,
+    ),
+  ];
+
+  static const List<_MockMenuSeed> _mockMenus = <_MockMenuSeed>[
+    _MockMenuSeed(
+      id: 1,
+      categoryId: 1,
+      code: 'MN-01',
+      name: 'Es Kopi Susu Gula Aren',
+      description: 'Espresso house blend, susu segar, dan gula aren organik.',
+      imageUrl: 'https://placehold.co/400x300?text=Es+Kopi+Susu+Gula+Aren',
+      basePrice: 22000,
+    ),
+    _MockMenuSeed(
+      id: 2,
+      categoryId: 1,
+      code: 'MN-02',
+      name: 'Kopi Susu Pandan',
+      description: 'Kopi susu creamy dengan sirup ekstrak pandan alami.',
+      imageUrl: 'https://placehold.co/400x300?text=Kopi+Susu+Pandan',
+      basePrice: 24000,
+    ),
+    _MockMenuSeed(
+      id: 3,
+      categoryId: 1,
+      code: 'MN-03',
+      name: 'Kopi Susu Hazelnut',
+      description:
+          'Perpaduan espresso, susu full cream, dan aroma hazelnut panggang.',
+      imageUrl: 'https://placehold.co/400x300?text=Kopi+Susu+Hazelnut',
+      basePrice: 25000,
+    ),
+    _MockMenuSeed(
+      id: 4,
+      categoryId: 2,
+      code: 'MN-04',
+      name: 'Iced Americano',
+      description: 'Double shot espresso dengan air dingin yang menyegarkan.',
+      imageUrl: 'https://placehold.co/400x300?text=Iced+Americano',
+      basePrice: 18000,
+    ),
+    _MockMenuSeed(
+      id: 5,
+      categoryId: 2,
+      code: 'MN-05',
+      name: 'Hot Cappuccino',
+      description:
+          'Espresso seimbang dengan steamed milk dan microfoam lembut.',
+      imageUrl: 'https://placehold.co/400x300?text=Hot+Cappuccino',
+      basePrice: 23000,
+    ),
+    _MockMenuSeed(
+      id: 6,
+      categoryId: 2,
+      code: 'MN-06',
+      name: 'Iced Cafe Latte',
+      description:
+          'Double shot espresso dengan susu segar dingin tanpa pemanis.',
+      imageUrl: 'https://placehold.co/400x300?text=Iced+Cafe+Latte',
+      basePrice: 24000,
+    ),
+    _MockMenuSeed(
+      id: 7,
+      categoryId: 3,
+      code: 'MN-07',
+      name: 'Iced Matcha Latte',
+      description: 'Bubuk matcha premium Uji dicampur susu segar dingin.',
+      imageUrl: 'https://placehold.co/400x300?text=Iced+Matcha+Latte',
+      basePrice: 26000,
+    ),
+    _MockMenuSeed(
+      id: 8,
+      categoryId: 3,
+      code: 'MN-08',
+      name: 'Dark Chocolate Iced',
+      description: 'Cokelat hitam pekat disajikan dingin dengan susu creamy.',
+      imageUrl: 'https://placehold.co/400x300?text=Dark+Chocolate+Iced',
+      basePrice: 24000,
+    ),
+    _MockMenuSeed(
+      id: 9,
+      categoryId: 3,
+      code: 'MN-09',
+      name: 'Lychee Iced Tea',
+      description: 'Teh hitam seduh dingin dengan sirup dan buah leci utuh.',
+      imageUrl: 'https://placehold.co/400x300?text=Lychee+Iced+Tea',
+      basePrice: 20000,
+    ),
+    _MockMenuSeed(
+      id: 10,
+      categoryId: 4,
+      code: 'MN-10',
+      name: 'Butter Croissant',
+      description:
+          'Pastry renyah berlapis dengan mentega Prancis panggang hangat.',
+      imageUrl: 'https://placehold.co/400x300?text=Butter+Croissant',
+      basePrice: 22000,
+    ),
+    _MockMenuSeed(
+      id: 11,
+      categoryId: 4,
+      code: 'MN-11',
+      name: 'Chocolate Danish',
+      description: 'Pastry manis berlapis isi dark chocolate stick.',
+      imageUrl: 'https://placehold.co/400x300?text=Chocolate+Danish',
+      basePrice: 24000,
+    ),
+    _MockMenuSeed(
+      id: 12,
+      categoryId: 4,
+      code: 'MN-12',
+      name: 'Smoked Beef & Cheese Sandwich',
+      description:
+          'Roti panggang isi daging asap, keju cheddar, dan saus mayo.',
+      imageUrl: 'https://placehold.co/400x300?text=Smoked+Beef+Sandwich',
+      basePrice: 28000,
+    ),
+  ];
 
   Future<ApiResponse<AuthSessionData>> register({
     required String name,
@@ -217,6 +427,101 @@ class ApiClient {
     }
 
     return response;
+  }
+
+  Future<ApiResponse<List<OutletModel>>> getOutlets(String token) async {
+    if (config.useMockApi) {
+      return _mockGetOutlets(token);
+    }
+
+    final json = await _sendJson(
+      method: 'GET',
+      path: '/outlets',
+      token: token,
+    );
+
+    return ApiResponse.fromEnvelope<List<OutletModel>>(json, (data) {
+      if (data is! List<dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format daftar outlet tidak valid pada respons server.',
+        );
+      }
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(OutletModel.fromJson)
+          .toList(growable: false);
+    });
+  }
+
+  Future<ApiResponse<List<CategoryModel>>> getCategories(String token) async {
+    if (config.useMockApi) {
+      return _mockGetCategories(token);
+    }
+
+    final json = await _sendJson(
+      method: 'GET',
+      path: '/categories',
+      token: token,
+    );
+
+    return ApiResponse.fromEnvelope<List<CategoryModel>>(json, (data) {
+      if (data is! List<dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format daftar kategori tidak valid pada respons server.',
+        );
+      }
+      final parsed = data
+          .whereType<Map<String, dynamic>>()
+          .map(CategoryModel.fromJson)
+          .toList(growable: true);
+      parsed.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      return List<CategoryModel>.unmodifiable(parsed);
+    });
+  }
+
+  Future<ApiResponse<OutletMenuCatalog>> getOutletMenus({
+    required String token,
+    required int outletId,
+    int? categoryId,
+    String? search,
+  }) async {
+    if (config.useMockApi) {
+      return _mockGetOutletMenus(
+        token: token,
+        outletId: outletId,
+        categoryId: categoryId,
+        search: search,
+      );
+    }
+
+    final trimmedSearch = search?.trim();
+    final queryParams = <String, String>{
+      if (categoryId != null) 'category_id': categoryId.toString(),
+      if (trimmedSearch != null && trimmedSearch.isNotEmpty)
+        'search': trimmedSearch,
+    };
+
+    final json = await _sendJson(
+      method: 'GET',
+      path: '/outlets/$outletId/menus',
+      token: token,
+      queryParameters: queryParams.isEmpty ? null : queryParams,
+    );
+
+    return ApiResponse.fromEnvelope<OutletMenuCatalog>(json, (data) {
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format katalog menu tidak valid pada respons server.',
+        );
+      }
+      return OutletMenuCatalog.fromJson(data);
+    });
   }
 
   Future<Map<String, dynamic>> _sendJson({
@@ -415,6 +720,109 @@ class ApiClient {
   }
 
   Future<ApiResponse<UserModel>> _mockGetMe(String token) async {
+    final user = _requireMockCustomerUser(token);
+    return ApiResponse<UserModel>(
+      success: true,
+      message: 'Profil berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: user,
+    );
+  }
+
+  Future<ApiResponse<List<OutletModel>>> _mockGetOutlets(String token) async {
+    _requireMockCustomerUser(token);
+    final outlets = _mockOutlets
+        .map(
+          (outlet) => outlet.copyWith(
+            isOpenNow: _mockOutletOpenOverrides[outlet.id] ?? outlet.isOpenNow,
+          ),
+        )
+        .toList(growable: false);
+
+    return ApiResponse<List<OutletModel>>(
+      success: true,
+      message: 'Daftar outlet berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: outlets,
+    );
+  }
+
+  Future<ApiResponse<List<CategoryModel>>> _mockGetCategories(
+    String token,
+  ) async {
+    _requireMockCustomerUser(token);
+    final sorted = List<CategoryModel>.from(_mockCategories)
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+    return ApiResponse<List<CategoryModel>>(
+      success: true,
+      message: 'Daftar kategori berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: List<CategoryModel>.unmodifiable(sorted),
+    );
+  }
+
+  Future<ApiResponse<OutletMenuCatalog>> _mockGetOutletMenus({
+    required String token,
+    required int outletId,
+    int? categoryId,
+    String? search,
+  }) async {
+    _requireMockCustomerUser(token);
+
+    final baseOutlet =
+        _mockOutlets.where((outlet) => outlet.id == outletId).firstOrNull;
+    if (baseOutlet == null) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Outlet tidak ditemukan',
+      );
+    }
+
+    final resolvedOutlet = baseOutlet.copyWith(
+      isOpenNow: _mockOutletOpenOverrides[outletId] ?? baseOutlet.isOpenNow,
+    );
+    final categoryMap = <int, CategoryModel>{
+      for (final category in _mockCategories) category.id: category,
+    };
+    final normalizedSearch = search?.trim().toLowerCase() ?? '';
+
+    final menus = <MenuModel>[];
+    for (final seed in _mockMenus) {
+      if (categoryId != null && seed.categoryId != categoryId) {
+        continue;
+      }
+      if (normalizedSearch.isNotEmpty &&
+          !seed.name.toLowerCase().contains(normalizedSearch)) {
+        continue;
+      }
+      menus.add(
+        MenuModel(
+          id: seed.id,
+          code: seed.code,
+          name: seed.name,
+          description: seed.description,
+          basePrice: seed.basePrice,
+          imageUrl: seed.imageUrl,
+          isAvailable: !_mockUnavailableKeys.contains('${outletId}_${seed.id}'),
+          category: categoryMap[seed.categoryId]!,
+        ),
+      );
+    }
+
+    return ApiResponse<OutletMenuCatalog>(
+      success: true,
+      message: 'Katalog menu outlet berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: OutletMenuCatalog(
+        outlet: resolvedOutlet,
+        menus: List<MenuModel>.unmodifiable(menus),
+      ),
+    );
+  }
+
+  UserModel _requireMockCustomerUser(String token) {
     final userId = _mockTokens[token];
     if (userId == null) {
       // Allow persisted mock tokens after hot restart when matching seeded pattern.
@@ -424,12 +832,7 @@ class ApiClient {
             _mockUsers.where((record) => record.user.id == idPart).firstOrNull;
         if (fallbackUser != null && fallbackUser.user.isCustomer) {
           _mockTokens[token] = fallbackUser.user.id;
-          return ApiResponse<UserModel>(
-            success: true,
-            message: 'Profil berhasil dimuat',
-            rawServerTime: _currentWibIso(),
-            data: fallbackUser.user,
-          );
+          return fallbackUser.user;
         }
       }
       throw const ApiException(
@@ -439,13 +842,9 @@ class ApiClient {
       );
     }
 
-    final matched = _mockUsers.firstWhere((record) => record.user.id == userId);
-    return ApiResponse<UserModel>(
-      success: true,
-      message: 'Profil berhasil dimuat',
-      rawServerTime: _currentWibIso(),
-      data: matched.user,
-    );
+    return _mockUsers
+        .firstWhere((record) => record.user.id == userId)
+        .user;
   }
 
   String _currentWibIso() {
