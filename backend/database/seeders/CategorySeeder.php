@@ -21,7 +21,7 @@ class CategorySeeder extends Seeder
                 'id' => 2,
                 'slug' => 'kopi-klasik',
                 'name' => 'Kopi Klasik',
-                'icon' => 'coffee-bean',
+                'icon' => 'coffee',
                 'sort_order' => 2,
             ],
             [

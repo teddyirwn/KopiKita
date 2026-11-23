@@ -1,0 +1,404 @@
+openapi: 3.0.3
+info:
+  title: KopiKita Pre-Order API
+  version: 1.0.0
+  description: Kontrak API MVP Sistem Pre-Order KopiKita (3 Outlet Perkantoran)
+servers:
+  - url: http://localhost:4010/api/v1
+    description: Local Mock API Server
+  - url: http://127.0.0.1:8000/api/v1
+    description: Local Laravel API Server
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Sanctum
+
+  parameters:
+    MockScenarioHeader:
+      name: X-Mock-Scenario
+      in: header
+      required: false
+      description: Simulasi error bisnis (OUTLET_CLOSED, MENU_UNAVAILABLE, MAX_QUANTITY_EXCEEDED, INVALID_STATUS_TRANSITION, ORDER_CANNOT_BE_CANCELLED)
+      schema:
+        type: string
+        enum:
+          - OUTLET_CLOSED
+          - MENU_UNAVAILABLE
+          - MAX_QUANTITY_EXCEEDED
+          - INVALID_STATUS_TRANSITION
+          - ORDER_CANNOT_BE_CANCELLED
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: "MENU_UNAVAILABLE"
+            message:
+              type: string
+              example: "Sebagian menu pada pesanan Anda sedang habis di outlet ini."
+            details:
+              type: object
+
+    Outlet:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        location_detail:
+          type: string
+        open_time:
+          type: string
+        close_time:
+          type: string
+        is_open_now:
+          type: boolean
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: integer
+        slug:
+          type: string
+        name:
+          type: string
+        icon:
+          type: string
+          nullable: true
+          example: "coffee"
+        sort_order:
+          type: integer
+
+    Menu:
+      type: object
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        image_url:
+          type: string
+          nullable: true
+          example: "https://placehold.co/400x300?text=Es+Kopi+Susu"
+        base_price:
+          type: integer
+        is_available:
+          type: boolean
+        category:
+          $ref: '#/components/schemas/Category'
+
+    OrderItem:
+      type: object
+      properties:
+        menu_id:
+          type: integer
+        menu_name_snapshot:
+          type: string
+        unit_price_snapshot:
+          type: integer
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 5
+        subtotal:
+          type: integer
+
+    Order:
+      type: object
+      properties:
+        id:
+          type: integer
+        outlet:
+          type: object
+        pickup_code:
+          type: string
+          example: "K7P9M2"
+        pickup_date:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [MENUNGGU, DIPROSES, SIAP_DIAMBIL, SELESAI, DIBATALKAN]
+        total_amount:
+          type: integer
+        customer_note:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+
+security:
+  - BearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      summary: Registrasi pelanggan baru (wajib phone_number)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, phone_number, password]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                phone_number: { type: string, example: "081234567890" }
+                password: { type: string }
+      responses:
+        '201': { description: Registrasi berhasil }
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /auth/login:
+    post:
+      summary: Login pelanggan, barista, atau admin
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: "customer1@kopikita.test" }
+                password: { type: string, example: "password" }
+      responses:
+        '200': { description: Login berhasil }
+
+  /auth/logout:
+    post:
+      summary: Logout dan cabut token
+      responses:
+        '200': { description: Logout berhasil }
+
+  /auth/me:
+    get:
+      summary: Profil user terautentikasi
+      responses:
+        '200': { description: Profil user }
+
+  /outlets:
+    get:
+      summary: Daftar 3 outlet & status buka/tutup (BR-07)
+      parameters:
+        - $ref: '#/components/parameters/MockScenarioHeader'
+      responses:
+        '200': { description: Daftar outlet }
+
+  /categories:
+    get:
+      summary: Daftar 4 kategori terurut
+      responses:
+        '200': { description: Daftar kategori }
+
+  /outlets/{outletId}/menus:
+    get:
+      summary: Daftar 12 menu per outlet beserta ketersediaan (BR-04)
+      parameters:
+        - name: outletId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: category_id
+          in: query
+          schema: { type: integer }
+        - name: search
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Katalog menu outlet }
+
+  /orders:
+    get:
+      summary: Daftar pesanan milik pelanggan login
+      parameters:
+        - name: scope
+          in: query
+          schema: { type: string, enum: [active, history] }
+      responses:
+        '200': { description: Daftar pesanan pelanggan }
+    post:
+      summary: Buat pesanan pre-order baru (BR-03 s.d. BR-07)
+      parameters:
+        - $ref: '#/components/parameters/MockScenarioHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outlet_id, items]
+              properties:
+                outlet_id: { type: integer, example: 1 }
+                customer_note: { type: string, example: "Es sedikit saja" }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [menu_id, quantity]
+                    properties:
+                      menu_id: { type: integer, example: 1 }
+                      quantity: { type: integer, example: 2 }
+      responses:
+        '201': { description: Pesanan berhasil dibuat }
+        '422':
+          description: Pelanggaran aturan bisnis (OUTLET_CLOSED, MENU_UNAVAILABLE, MAX_QUANTITY_EXCEEDED)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /orders/{orderId}:
+    get:
+      summary: Detail pesanan pelanggan
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Detail pesanan }
+
+  /orders/{orderId}/cancel:
+    post:
+      summary: Batalkan pesanan khusus jika status MENUNGGU (BR-01)
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/MockScenarioHeader'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        '200': { description: Pesanan dibatalkan }
+        '422': { description: ORDER_CANNOT_BE_CANCELLED }
+
+  /admin/outlets/{outletId}/orders:
+    get:
+      summary: Antrean pesanan FIFO untuk layar Barista/Admin
+      parameters:
+        - name: outletId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string }
+        - name: pickup_code
+          in: query
+          schema: { type: string }
+        - name: date
+          in: query
+          schema: { type: string }
+      responses:
+        '200': { description: Daftar antrean pesanan outlet }
+
+  /admin/orders/{orderId}/status:
+    patch:
+      summary: Ubah status pesanan berurutan (BR-01, BR-02)
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: { type: integer }
+        - $ref: '#/components/parameters/MockScenarioHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [DIPROSES, SIAP_DIAMBIL, SELESAI, DIBATALKAN]
+      responses:
+        '200': { description: Status pesanan diperbarui }
+        '422': { description: INVALID_STATUS_TRANSITION }
+
+  /admin/outlets/{outletId}/menus/{menuId}/availability:
+    patch:
+      summary: Toggle status Tersedia / Habis per outlet (BR-04)
+      parameters:
+        - name: outletId
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: menuId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [is_available]
+              properties:
+                is_available: { type: boolean }
+      responses:
+        '200': { description: Ketersediaan menu diperbarui }
+
+  /admin/menus:
+    post:
+      summary: Tambah menu baru (Admin)
+      responses:
+        '201': { description: Menu berhasil ditambahkan }
+
+  /admin/menus/{menuId}:
+    put:
+      summary: Ubah detail/harga menu tanpa mengubah snapshot pesanan lama (BR-05)
+      parameters:
+        - name: menuId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Menu berhasil diperbarui }
+    delete:
+      summary: Soft delete menu (Admin)
+      parameters:
+        - name: menuId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        '200': { description: Menu berhasil dihapus }
