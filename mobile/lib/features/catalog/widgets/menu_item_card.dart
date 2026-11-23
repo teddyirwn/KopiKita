@@ -3,11 +3,12 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
+import '../../cart/widgets/quantity_stepper.dart';
 import '../models/menu_model.dart';
 import '../utils/category_icon_resolver.dart';
 
 /// Displays a single menu card with thumbnail fallback, sold-out dimming (`BR-04`),
-/// and accessible `>= 48dp` add button disabled when unavailable or outlet closed.
+/// accessible `>= 48dp` add button, and inline `BR-03` max-5 stepper when in cart.
 class MenuItemCard extends StatelessWidget {
   const MenuItemCard({
     super.key,
@@ -15,12 +16,20 @@ class MenuItemCard extends StatelessWidget {
     required this.isOutletOpen,
     required this.resolvedImageUrl,
     required this.onAddPressed,
+    this.quantity = 0,
+    this.onIncrement,
+    this.onDecrement,
+    this.onMaxLimitTap,
   });
 
   final MenuModel menu;
   final bool isOutletOpen;
   final String? resolvedImageUrl;
   final VoidCallback? onAddPressed;
+  final int quantity;
+  final VoidCallback? onIncrement;
+  final VoidCallback? onDecrement;
+  final VoidCallback? onMaxLimitTap;
 
   @override
   Widget build(BuildContext context) {
@@ -114,41 +123,67 @@ class MenuItemCard extends StatelessWidget {
                       ),
                     ],
                     const SizedBox(height: 12),
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Text(
-                            RupiahFormatter.format(menu.basePrice),
-                            style: KopiKitaTypography.tabular(
-                              theme.textTheme.titleMedium,
-                            ).copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
+                    if (quantity > 0) ...<Widget>[
+                      Text(
+                        RupiahFormatter.format(menu.basePrice),
+                        style: KopiKitaTypography.tabular(
+                          theme.textTheme.titleMedium,
+                        ).copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface,
                         ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: buttonTooltip,
-                          child: FilledButton.icon(
-                            key: Key('menu_add_button_${menu.id}'),
-                            onPressed: canOrder ? onAddPressed : null,
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
+                      ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: QuantityStepper(
+                          keyPrefix: 'menu_stepper',
+                          menuId: menu.id,
+                          itemName: menu.name,
+                          quantity: quantity,
+                          incrementDisabled: !canOrder,
+                          onDecrement: onDecrement,
+                          onIncrement: canOrder ? onIncrement : null,
+                          onMaxLimitTap: onMaxLimitTap,
+                        ),
+                      ),
+                    ] else
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              RupiahFormatter.format(menu.basePrice),
+                              style: KopiKitaTypography.tabular(
+                                theme.textTheme.titleMedium,
+                              ).copyWith(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.onSurface,
                               ),
                             ),
-                            icon: const ExcludeSemantics(
-                              child: Icon(PhosphorIconsRegular.plus, size: 16),
-                            ),
-                            label: const Text('Tambah'),
                           ),
-                        ),
-                      ],
-                    ),
+                          const SizedBox(width: 8),
+                          Tooltip(
+                            message: buttonTooltip,
+                            child: FilledButton.icon(
+                              key: Key('menu_add_button_${menu.id}'),
+                              onPressed: canOrder ? onAddPressed : null,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                              ),
+                              icon: const ExcludeSemantics(
+                                child: Icon(PhosphorIconsRegular.plus, size: 16),
+                              ),
+                              label: const Text('Tambah'),
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
