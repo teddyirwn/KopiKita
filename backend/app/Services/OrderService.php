@@ -185,4 +185,63 @@ class OrderService
             return $order->load(['outlet', 'items']);
         });
     }
+    public function transitionStatusByStaff(
+        User $staff,
+        int $outletId,
+        int $orderId,
+        string $nextStatus,
+        ?string $cancelReason = null
+    ): Order {
+        return DB::transaction(function () use ($staff, $outletId, $orderId, $nextStatus, $cancelReason) {
+            $order = Order::where('id', $orderId)
+                ->where('outlet_id', $outletId)
+                ->lockForUpdate()
+                ->first();
+
+            if (!$order) {
+                throw new DomainException('RESOURCE_NOT_FOUND', 'Pesanan tidak ditemukan pada outlet ini.', 404);
+            }
+
+            $currentStatus = $order->status;
+
+            $allowedTransitions = [
+                Order::STATUS_MENUNGGU     => [Order::STATUS_DIPROSES, Order::STATUS_DIBATALKAN],
+                Order::STATUS_DIPROSES     => [Order::STATUS_SIAP_DIAMBIL, Order::STATUS_DIBATALKAN],
+                Order::STATUS_SIAP_DIAMBIL => [Order::STATUS_SELESAI],
+                Order::STATUS_SELESAI      => [],
+                Order::STATUS_DIBATALKAN   => [],
+            ];
+
+            if (!in_array($nextStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
+                throw new DomainException(
+                    'INVALID_STATUS_TRANSITION',
+                    "Transisi status dari '{$currentStatus}' ke '{$nextStatus}' tidak diizinkan.",
+                    422
+                );
+            }
+
+            $now = Carbon::now('Asia/Jakarta');
+
+            $updatePayload = [
+                'status' => $nextStatus,
+            ];
+
+            if ($nextStatus === Order::STATUS_DIBATALKAN) {
+                $updatePayload['cancel_reason'] = $cancelReason;
+                $updatePayload['cancelled_at'] = $now;
+            }
+
+            $order->update($updatePayload);
+
+            OrderStatusLog::create([
+                'order_id' => $order->id,
+                'from_status' => $currentStatus,
+                'to_status' => $nextStatus,
+                'changed_by_user_id' => $staff->id,
+                'changed_at' => $now,
+            ]);
+
+            return $order->load(['outlet', 'customer', 'items']);
+        });
+    }
 }
