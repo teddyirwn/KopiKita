@@ -35,24 +35,6 @@ export const filterOrders = (orders = [], query = "") => {
   );
 };
 
-export const formatRupiah = (value = 0) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
-
-export const formatClock = (iso) =>
-  iso
-    ? new Intl.DateTimeFormat("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-        timeZone: "Asia/Jakarta",
-      }).format(new Date(iso))
-    : "—";
-
 // FE-03 / BR-02: hanya satu langkah maju yang sah; status final tidak punya aksi.
 export const NEXT_ACTION = {
   MENUNGGU: { to: "DIPROSES", label: "Mulai Proses" },
