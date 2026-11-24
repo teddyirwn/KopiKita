@@ -193,13 +193,48 @@ class CartController extends ChangeNotifier {
   }
 
   void setCustomerNote(String value) {
-    final clamped = value.length > maxCustomerNoteLength
-        ? value.substring(0, maxCustomerNoteLength)
+    final runes = value.runes;
+    final clamped = runes.length > maxCustomerNoteLength
+        ? String.fromCharCodes(runes.take(maxCustomerNoteLength))
         : value;
     if (clamped == _customerNote) {
       return;
     }
     _customerNote = clamped;
+    _safeNotify();
+  }
+
+  /// Marks specific menu IDs in the cart as unavailable (`BR-04`) without
+  /// removing valid items or discarding the user's cart.
+  void markMenusUnavailable(Iterable<int> menuIds) {
+    final targetIds = menuIds.toSet();
+    if (targetIds.isEmpty || _items.isEmpty) {
+      return;
+    }
+
+    var changed = false;
+    for (var i = 0; i < _items.length; i++) {
+      final item = _items[i];
+      if (targetIds.contains(item.menu.id) && item.menu.isAvailable) {
+        _items[i] = item.copyWith(
+          menu: item.menu.copyWith(isAvailable: false),
+        );
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      _safeNotify();
+    }
+  }
+
+  /// Marks the cart's active outlet as closed (`BR-07`) when checkout is
+  /// rejected with `OUTLET_CLOSED`.
+  void markOutletClosed() {
+    if (_outlet == null || !_outlet!.isOpenNow) {
+      return;
+    }
+    _outlet = _outlet!.copyWith(isOpenNow: false);
     _safeNotify();
   }
 
