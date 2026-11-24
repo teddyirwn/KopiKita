@@ -1,0 +1,229 @@
+import { useEffect, useState } from "react";
+import { Coffee, Pencil, Plus, Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
+import MenuFormDialog from "../components/menu/MenuFormDialog";
+import { nextCode, filterMenus } from "../store/menuSelectors";
+import { useMenuStore } from "../store/menuStore";
+import { useOrderStore } from "../store/orderStore";
+import { formatRupiah } from "../utils/format";
+
+// Envelope error: 422 validasi menaruh pesan per-field di `details`.
+const errorMessage = (error, fallback) => {
+  const body = error.response?.data?.error;
+  const firstDetail = Object.values(body?.details ?? {})
+    .flat()
+    .find((value) => typeof value === "string");
+
+  return firstDetail ?? body?.message ?? fallback;
+};
+
+// FR-W05 / BR-05: CRUD master menu & kategori (khusus admin, dijaga AdminRoute).
+const MenuMasterPage = () => {
+  const outletId = useOrderStore((state) => state.outletId);
+
+  const menus = useMenuStore((state) => state.menus);
+  const categories = useMenuStore((state) => state.categories);
+  const status = useMenuStore((state) => state.status);
+  const error = useMenuStore((state) => state.error);
+  const pendingMenuId = useMenuStore((state) => state.pendingMenuId);
+  const loadCategories = useMenuStore((state) => state.loadCategories);
+  const loadCatalog = useMenuStore((state) => state.loadCatalog);
+  const saveMenu = useMenuStore((state) => state.saveMenu);
+  const removeMenu = useMenuStore((state) => state.removeMenu);
+
+  // null = dialog tertutup; { menu: null } = tambah; { menu } = edit.
+  const [editing, setEditing] = useState(null);
+  const [categoryId, setCategoryId] = useState(null);
+
+  const filtered = filterMenus(menus, { query: "", categoryId });
+
+  useEffect(() => {
+    if (!outletId) return;
+    loadCategories();
+    loadCatalog(outletId);
+  }, [outletId, loadCategories, loadCatalog]);
+
+  const handleSave = async (payload) => {
+    const menuId = editing?.menu?.id ?? null;
+    try {
+      await saveMenu(menuId, payload);
+      toast.success(menuId ? "Menu diperbarui." : "Menu baru ditambahkan.");
+      setEditing(null);
+    } catch (err) {
+      toast.error(errorMessage(err, "Gagal menyimpan menu."));
+    }
+  };
+
+  const handleDelete = async (menu) => {
+    // shortcut: window.confirm cukup untuk 1 aksi destruktif; ganti dialog saat butuh input alasan.
+    if (
+      !window.confirm(
+        `Hapus "${menu.name}" dari katalog? Pesanan lama tetap tersimpan dengan harga snapshot.`,
+      )
+    )
+      return;
+
+    try {
+      await removeMenu(menu.id);
+      toast.success(`${menu.name} dihapus dari katalog.`);
+    } catch (err) {
+      toast.error(errorMessage(err, "Gagal menghapus menu."));
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="w-full sm:w-40">
+          <span className="sr-only">Filter kategori</span>
+          <select
+            className="select select-sm w-full"
+            value={categoryId ?? ""}
+            onChange={(event) =>
+              setCategoryId(
+                event.target.value ? Number(event.target.value) : null,
+              )
+            }
+          >
+            <option value="">Semua kategori</option>
+            {categories.map((category) => (
+              <option key={category.id} value={category.id}>
+                {category.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm ml-auto"
+          onClick={() => setEditing({ menu: null })}
+        >
+          <Plus aria-hidden="true" size={16} />
+          Tambah Menu
+        </button>
+      </div>
+
+      {error && (
+        <p role="alert" className="alert alert-error text-sm">
+          {error}
+        </p>
+      )}
+
+      {!outletId && !error && (
+        <p className="alert alert-warning text-sm">Memuat data outlet…</p>
+      )}
+
+      {outletId && status === "idle" && !error && (
+        <p className="text-sm text-base-content/60">Memuat master menu…</p>
+      )}
+
+      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Menu</th>
+              <th scope="col">Kategori</th>
+              <th scope="col" className="text-right">
+                Harga
+              </th>
+              <th scope="col" className="text-right">
+                Aksi
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.length === 0 && status !== "idle" && (
+              <tr>
+                <td
+                  colSpan={4}
+                  className="py-6 text-center text-sm text-base-content/50"
+                >
+                  Belum ada menu pada katalog.
+                </td>
+              </tr>
+            )}
+
+            {filtered.map((menu) => {
+              const busy = pendingMenuId === menu.id;
+              const inactive = menu.is_active === false;
+
+              return (
+                <tr
+                  key={menu.id}
+                  className={inactive ? "opacity-60" : undefined}
+                >
+                  <td>
+                    <div className="flex items-center gap-2">
+                      {menu.image_url ? (
+                        <img
+                          src={menu.image_url}
+                          alt=""
+                          loading="lazy"
+                          className="size-8 shrink-0 rounded-field object-cover"
+                        />
+                      ) : (
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-field bg-base-200 text-base-content/40">
+                          <Coffee aria-hidden="true" size={16} />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold">
+                          {menu.name}
+                        </p>
+                        <p className="font-mono text-xs text-base-content/50">
+                          {menu.code}
+                        </p>
+                      </div>
+                      {inactive && (
+                        <span className="badge badge-warning badge-sm">
+                          Nonaktif
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="text-sm">{menu.category?.name ?? "—"}</td>
+                  <td className="text-right font-mono text-sm tabular-nums">
+                    {formatRupiah(menu.base_price)}
+                  </td>
+                  <td className="text-right whitespace-nowrap">
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs"
+                      onClick={() => setEditing({ menu })}
+                      aria-label={`Edit ${menu.name}`}
+                    >
+                      <Pencil aria-hidden="true" size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs text-error"
+                      onClick={() => handleDelete(menu)}
+                      disabled={busy}
+                      aria-label={`Hapus ${menu.name}`}
+                    >
+                      <Trash2 aria-hidden="true" size={14} />
+                    </button>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      <MenuFormDialog
+        open={editing !== null}
+        menu={editing?.menu ?? null}
+        defaultCode={nextCode(menus)}
+        categories={categories}
+        pending={
+          editing !== null && pendingMenuId === (editing.menu?.id ?? "new")
+        }
+        onClose={() => setEditing(null)}
+        onSubmit={handleSave}
+      />
+    </div>
+  );
+};
+
+export default MenuMasterPage;

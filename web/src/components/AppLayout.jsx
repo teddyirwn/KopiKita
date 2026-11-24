@@ -36,46 +36,53 @@ const AppLayout = () => {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-base-300 bg-base-100 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="btn btn-ghost btn-sm lg:hidden"
-            aria-expanded={sidebarOpen}
-            aria-controls="app-sidebar"
-            aria-label="Buka menu"
-          >
-            <Menu aria-hidden="true" size={20} />
-          </button>
-
-          <h1 className="font-display text-xl font-bold">
-            {PAGE_TITLES[pathname] ?? "KopiKita"}
-          </h1>
-
-          <div className="md:ml-auto flex items-center gap-2">
-            <p className="text-xs text-base-content/60">
-              Diperbarui{" "}
-              <span className="font-mono tabular-nums">
-                {formatClock(lastSyncedAt)}
-              </span>
-            </p>
+        <header className="flex flex-col gap-2 border-b border-base-300 bg-base-100 px-4 py-3 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={toggleMute}
-              className="btn btn-ghost btn-sm"
-              aria-pressed={muted}
-              aria-label={
-                muted
-                  ? "Nyalakan suara pesanan baru"
-                  : "Bisukan suara pesanan baru"
-              }
+              onClick={() => setSidebarOpen(true)}
+              className="btn btn-ghost btn-sm lg:hidden"
+              aria-expanded={sidebarOpen}
+              aria-controls="app-sidebar"
+              aria-label="Buka menu"
             >
-              {muted ? (
-                <VolumeX aria-hidden="true" size={18} />
-              ) : (
-                <Volume2 aria-hidden="true" size={18} />
-              )}
+              <Menu aria-hidden="true" size={20} />
             </button>
+
+            <h1 className="font-display text-xl font-bold">
+              {PAGE_TITLES[pathname] ?? "KopiKita"}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-2 md:ml-auto">
+            {/* Stok sinkron & mute hanya relevan untuk polling antrean ("/"). */}
+            {pathname === "/" && (
+              <div className="hidden items-center gap-2 md:flex">
+                <p className="text-xs text-base-content/60">
+                  Diperbarui{" "}
+                  <span className="font-mono tabular-nums">
+                    {formatClock(lastSyncedAt)}
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  className="btn btn-ghost btn-sm"
+                  aria-pressed={muted}
+                  aria-label={
+                    muted
+                      ? "Nyalakan suara pesanan baru"
+                      : "Bisukan suara pesanan baru"
+                  }
+                >
+                  {muted ? (
+                    <VolumeX aria-hidden="true" size={18} />
+                  ) : (
+                    <Volume2 aria-hidden="true" size={18} />
+                  )}
+                </button>
+              </div>
+            )}
 
             <OutletPicker />
           </div>
