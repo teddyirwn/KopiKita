@@ -274,11 +274,12 @@ class CartController extends ChangeNotifier {
   void syncMenusForOutlet({
     required int outletId,
     required List<MenuModel> menus,
+    bool markMissingAsUnavailable = false,
   }) {
     if (_outlet == null ||
         _outlet!.id != outletId ||
         _items.isEmpty ||
-        menus.isEmpty) {
+        (!markMissingAsUnavailable && menus.isEmpty)) {
       return;
     }
 
@@ -292,6 +293,13 @@ class CartController extends ChangeNotifier {
       final freshMenu = menuMap[item.menu.id];
       if (freshMenu != null && freshMenu != item.menu) {
         _items[i] = item.copyWith(menu: freshMenu);
+        changed = true;
+      } else if (freshMenu == null &&
+          markMissingAsUnavailable &&
+          item.menu.isAvailable) {
+        _items[i] = item.copyWith(
+          menu: item.menu.copyWith(isAvailable: false),
+        );
         changed = true;
       }
     }

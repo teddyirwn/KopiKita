@@ -10,6 +10,7 @@ enum CheckoutFailureKind {
   activeOrderLimitReached,
   phoneNumberRequired,
   pickupDateInvalid,
+  resourceNotFound,
   validationError,
   networkError,
   unknown,
@@ -88,6 +89,8 @@ class CheckoutError {
         kind = CheckoutFailureKind.phoneNumberRequired;
       case 'PICKUP_DATE_INVALID':
         kind = CheckoutFailureKind.pickupDateInvalid;
+      case 'RESOURCE_NOT_FOUND':
+        kind = CheckoutFailureKind.resourceNotFound;
       case 'VALIDATION_ERROR':
         kind = CheckoutFailureKind.validationError;
       case 'NETWORK_ERROR':
@@ -129,6 +132,8 @@ class CheckoutError {
         return 'Nomor HP Belum Terdaftar';
       case CheckoutFailureKind.pickupDateInvalid:
         return 'Tanggal Pengambilan Tidak Valid';
+      case CheckoutFailureKind.resourceNotFound:
+        return 'Outlet atau Menu Tidak Ditemukan';
       case CheckoutFailureKind.validationError:
         return 'Data Pesanan Belum Sesuai';
       case CheckoutFailureKind.networkError:

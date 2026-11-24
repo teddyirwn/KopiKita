@@ -109,10 +109,23 @@ class _CartScreenState extends State<CartScreen> {
             widget.cartController.syncMenusForOutlet(
               outletId: cartOutlet.id,
               menus: fresh.menus,
+              markMissingAsUnavailable: true,
             );
           }
         }),
     ]);
+
+    if (cartOutlet != null &&
+        !needsDedicatedCartFetch &&
+        mounted &&
+        widget.catalogController.menusError == null &&
+        !widget.catalogController.hasActiveFilters) {
+      widget.cartController.syncMenusForOutlet(
+        outletId: cartOutlet.id,
+        menus: widget.catalogController.menus,
+        markMissingAsUnavailable: true,
+      );
+    }
   }
 
   Future<void> _confirmClearCart() async {

@@ -389,6 +389,17 @@ void main() {
       );
       expect(networkErr.kind, CheckoutFailureKind.networkError);
       expect(networkErr.isRetryable, isTrue);
+
+      final notFoundErr = CheckoutError.fromApiException(
+        const ApiException(
+          statusCode: 404,
+          code: 'RESOURCE_NOT_FOUND',
+          message: 'Outlet tidak ditemukan atau tidak aktif.',
+        ),
+      );
+      expect(notFoundErr.kind, CheckoutFailureKind.resourceNotFound);
+      expect(notFoundErr.isRetryable, isFalse);
+      expect(notFoundErr.title, 'Outlet atau Menu Tidak Ditemukan');
     });
 
     test(
@@ -412,6 +423,25 @@ void main() {
       cart.markOutletClosed();
       expect(cart.isOutletOpen, isFalse);
       expect(cart.canCheckout, isFalse);
+
+      // Verify missing menu sync behavior (default preserves, flag marks unavailable).
+      final syncCart = CartController();
+      syncCart.addItem(outlet: _outlet1, menu: _menuAren);
+      syncCart.addItem(outlet: _outlet1, menu: _menuPandan);
+      syncCart.syncMenusForOutlet(
+        outletId: _outlet1.id,
+        menus: const <MenuModel>[_menuAren],
+      );
+      expect(syncCart.hasUnavailableItems, isFalse);
+
+      syncCart.syncMenusForOutlet(
+        outletId: _outlet1.id,
+        menus: const <MenuModel>[_menuAren],
+        markMissingAsUnavailable: true,
+      );
+      expect(syncCart.hasUnavailableItems, isTrue);
+      expect(syncCart.unavailableItems.single.menu.id, _menuPandan.id);
+      syncCart.dispose();
 
       // Verify emoji/surrogate pairs are never split at code-unit boundary 200.
       final emojiNote = '${List<String>.filled(199, 'a').join()}☕';
@@ -1054,6 +1084,239 @@ void main() {
       expect(harness.orderController.latestOrder, isNull);
       expect(harness.orderController.sessionOrders, isEmpty);
       expect(find.text('Masuk ke Akun Pelanggan'), findsOneWidget);
+
+      harness.dispose();
+    });
+
+    testWidgets(
+        'Laravel OutletResource (is_active) keeps CartScreen closed after OUTLET_CLOSED refresh and detects soft-deleted menu',
+        (WidgetTester tester) async {
+      var outletClosedOnServer = false;
+      var softDeleteMenu2 = false;
+
+      final mockHttpClient = MockClient((http.Request request) async {
+        final path = request.url.path;
+        if (request.method == 'POST' && path.endsWith('/auth/login')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'Login berhasil',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-24T16:59:00+07:00',
+              },
+              'data': <String, dynamic>{
+                'token': 'laravel_test_token',
+                'user': <String, dynamic>{
+                  'id': 1,
+                  'name': 'Budi Santoso',
+                  'email': 'customer1@kopikita.test',
+                  'phone_number': '081234567890',
+                  'role': 'customer',
+                  'outlet_id': null,
+                },
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/outlets')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-24T17:00:05+07:00',
+              },
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                  'location_detail': 'Lobby Utara',
+                  'open_time': '07:00:00',
+                  'close_time': '17:00:00',
+                  'is_active': !outletClosedOnServer,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-24T16:59:00+07:00',
+              },
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'slug': 'kopi-susu',
+                  'name': 'Kopi Susu',
+                  'icon': 'coffee',
+                  'sort_order': 1,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/outlets/1/menus')) {
+          final menus = <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 1,
+              'code': 'MN-01',
+              'name': 'Es Kopi Susu Gula Aren',
+              'description': 'Espresso & gula aren',
+              'base_price': 22000,
+              'image_url': null,
+              'is_available': true,
+              'category': <String, dynamic>{
+                'id': 1,
+                'slug': 'kopi-susu',
+                'name': 'Kopi Susu',
+                'icon': 'coffee',
+              },
+            },
+            if (!softDeleteMenu2)
+              <String, dynamic>{
+                'id': 2,
+                'code': 'MN-02',
+                'name': 'Kopi Susu Pandan',
+                'description': 'Kopi susu pandan',
+                'base_price': 24000,
+                'image_url': null,
+                'is_available': true,
+                'category': <String, dynamic>{
+                  'id': 1,
+                  'slug': 'kopi-susu',
+                  'name': 'Kopi Susu',
+                  'icon': 'coffee',
+                },
+              },
+          ];
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-24T17:00:05+07:00',
+              },
+              'data': <String, dynamic>{
+                'outlet': <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                  'location_detail': 'Lobby Utara',
+                  'open_time': '07:00:00',
+                  'close_time': '17:00:00',
+                  'is_active': !outletClosedOnServer,
+                },
+                'menus': menus,
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'POST' && path.endsWith('/orders')) {
+          if (softDeleteMenu2) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': false,
+                'error': <String, dynamic>{
+                  'code': 'MENU_UNAVAILABLE',
+                  'message': 'Menu dengan ID #2 tidak tersedia.',
+                },
+              }),
+              422,
+            );
+          }
+          if (outletClosedOnServer) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': false,
+                'error': <String, dynamic>{
+                  'code': 'OUTLET_CLOSED',
+                  'message':
+                      'Outlet KopiKita Sudirman Plaza sedang tutup. Jam operasional: 07:00:00 - 17:00:00 WIB.',
+                },
+              }),
+              422,
+            );
+          }
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final harness = await _createAuthenticatedHarness(
+        useMockApi: false,
+        httpClient: mockHttpClient,
+      );
+
+      await tester.pumpWidget(
+        KopiKitaApp(
+          authController: harness.authController,
+          catalogController: harness.catalogController,
+          cartController: harness.cartController,
+          orderController: harness.orderController,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('outlet_card_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_add_button_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_add_button_2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('floating_cart_bar')));
+      await tester.pumpAndSettle();
+
+      // 1) Simulate Laravel soft-deleting / deactivating menu 2 before checkout.
+      softDeleteMenu2 = true;
+      await tester.tap(find.byKey(const Key('cart_checkout_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('cart_checkout_error_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('cart_remove_unavailable_button')),
+        findsOneWidget,
+      );
+      expect(harness.cartController.unavailableItems.single.menu.id, 2);
+
+      // Remove unavailable menu 2 while valid menu 1 stays in cart.
+      await tester.ensureVisible(
+        find.byKey(const Key('cart_remove_unavailable_button')),
+      );
+      await tester.tap(
+        find.byKey(const Key('cart_remove_unavailable_button')),
+      );
+      await tester.pumpAndSettle();
+      expect(harness.cartController.items.single.menu.id, 1);
+
+      // 2) Simulate outlet closing at 17:00:05 WIB on Laravel (is_active: false).
+      softDeleteMenu2 = false;
+      outletClosedOnServer = true;
+      await tester.tap(find.byKey(const Key('cart_checkout_button')));
+      await tester.pumpAndSettle();
+
+      expect(harness.cartController.isOutletOpen, isFalse);
+      expect(
+        find.byKey(const Key('cart_outlet_closed_banner')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('cart_checkout_button')))
+            .onPressed,
+        isNull,
+      );
+      expect(harness.cartController.items.single.menu.id, 1);
 
       harness.dispose();
     });

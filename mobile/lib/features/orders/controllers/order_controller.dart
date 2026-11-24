@@ -104,6 +104,7 @@ class OrderController extends ChangeNotifier {
             cartController.syncMenusForOutlet(
               outletId: cartOutletId,
               menus: fresh.menus,
+              markMissingAsUnavailable: true,
             );
           }
         }
