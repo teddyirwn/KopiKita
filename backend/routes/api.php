@@ -16,7 +16,7 @@ Route::prefix('v1')->group(function () {
     
 
     // Katalog Publik
-    Route::get('/outlets', [CatalogContmroller::class, 'outlets']);
+    Route::get('/outlets', [CatalogController::class, 'outlets']);
     Route::get('/categories', [CatalogController::class, 'categories']);
     Route::get('/outlets/{outletId}/menus', [CatalogController::class, 'outletMenus']);
 
