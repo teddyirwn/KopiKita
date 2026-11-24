@@ -3,6 +3,9 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../cart/controllers/cart_controller.dart';
+import '../../cart/screens/cart_screen.dart';
+import '../../cart/widgets/floating_cart_bar.dart';
 import '../controllers/catalog_controller.dart';
 import '../models/outlet_model.dart';
 import '../widgets/outlet_card.dart';
@@ -15,10 +18,12 @@ class OutletSelectionScreen extends StatefulWidget {
     super.key,
     required this.authController,
     required this.catalogController,
+    required this.cartController,
   });
 
   final AuthController authController;
   final CatalogController catalogController;
+  final CartController cartController;
 
   @override
   State<OutletSelectionScreen> createState() => _OutletSelectionScreenState();
@@ -42,6 +47,21 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
         builder: (_) => MenuCatalogScreen(
           authController: widget.authController,
           catalogController: widget.catalogController,
+          cartController: widget.cartController,
+        ),
+      ),
+    );
+  }
+
+  void _openCartScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CartScreen(
+          authController: widget.authController,
+          catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          fallbackOutlet: widget.cartController.outlet ??
+              widget.catalogController.selectedOutlet,
         ),
       ),
     );
@@ -55,52 +75,84 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: <Widget>[
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colorScheme.primary,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ExcludeSemantics(
-                child: Icon(
-                  PhosphorIconsBold.coffee,
-                  color: colorScheme.onPrimary,
-                  size: 20,
+    return ListenableBuilder(
+      listenable: widget.cartController,
+      builder: (context, _) {
+        return Scaffold(
+          appBar: AppBar(
+            title: Row(
+              children: <Widget>[
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Icon(
+                      PhosphorIconsBold.coffee,
+                      color: colorScheme.onPrimary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Flexible(
+                  child: Text(
+                    'KopiKita',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              IconButton(
+                key: const Key('outlet_screen_cart_button'),
+                tooltip: 'Keranjang belanja',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: _openCartScreen,
+                icon: Badge(
+                  isLabelVisible: widget.cartController.totalItemCount > 0,
+                  backgroundColor: colorScheme.primary,
+                  textColor: colorScheme.onPrimary,
+                  label: Text(
+                    '${widget.cartController.totalItemCount}',
+                    style: KopiKitaTypography.tabular(
+                      theme.textTheme.bodySmall,
+                    ).copyWith(
+                      color: colorScheme.onPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                  child: const Icon(PhosphorIconsRegular.shoppingBag),
                 ),
               ),
-            ),
-            const SizedBox(width: 10),
-            const Text('KopiKita'),
-          ],
-        ),
-        actions: <Widget>[
-          IconButton(
-            tooltip:
-                isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () =>
-                widget.authController.toggleThemeMode(platformBrightness),
-            icon: Icon(
-              isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
-            ),
+              IconButton(
+                tooltip: isDark
+                    ? 'Beralih ke Mode Terang'
+                    : 'Beralih ke Mode Gelap',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () =>
+                    widget.authController.toggleThemeMode(platformBrightness),
+                icon: Icon(
+                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
+                ),
+              ),
+              IconButton(
+                key: const Key('logout_button'),
+                tooltip: 'Keluar',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: widget.authController.isLoading
+                    ? null
+                    : widget.authController.logout,
+                icon: const Icon(PhosphorIconsRegular.signOut),
+              ),
+              const SizedBox(width: 4),
+            ],
           ),
-          IconButton(
-            key: const Key('logout_button'),
-            tooltip: 'Keluar',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: widget.authController.isLoading
-                ? null
-                : widget.authController.logout,
-            icon: const Icon(PhosphorIconsRegular.signOut),
-          ),
-          const SizedBox(width: 4),
-        ],
-      ),
       body: SafeArea(
         child: ListenableBuilder(
           listenable: Listenable.merge(<Listenable>[
@@ -232,6 +284,17 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
           },
         ),
       ),
+      bottomNavigationBar: widget.cartController.isNotEmpty &&
+              widget.cartController.outlet != null
+          ? FloatingCartBar(
+              outlet: widget.cartController.outlet!,
+              totalItemCount: widget.cartController.totalItemCount,
+              totalAmount: widget.cartController.totalAmount,
+              onTap: _openCartScreen,
+            )
+          : null,
+        );
+      },
     );
   }
 }
@@ -337,13 +400,15 @@ class _CustomerWelcomeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      phoneNumber,
-                      style: KopiKitaTypography.tabular(
-                        theme.textTheme.bodySmall,
-                      ).copyWith(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        phoneNumber,
+                        style: KopiKitaTypography.tabular(
+                          theme.textTheme.bodySmall,
+                        ).copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -359,10 +424,12 @@ class _CustomerWelcomeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Pre-Order 07.00–17.00 WIB',
-                      style: KopiKitaTypography.tabular(
-                        theme.textTheme.bodySmall,
+                    Flexible(
+                      child: Text(
+                        'Pre-Order 07.00–17.00 WIB',
+                        style: KopiKitaTypography.tabular(
+                          theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ],
