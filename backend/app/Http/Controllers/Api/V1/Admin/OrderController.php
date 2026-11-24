@@ -37,11 +37,10 @@ class OrderController extends Controller
         );
     }
 
-    public function updateStatus(UpdateOrderStatusRequest $request, int $outletId, int $orderId): JsonResponse
+    public function updateStatus(UpdateOrderStatusRequest $request, int $orderId): JsonResponse
     {
         $order = $this->orderService->transitionStatusByStaff(
             $request->user(),
-            $outletId,
             $orderId,
             $request->validated('status'),
             $request->validated('cancel_reason')

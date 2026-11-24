@@ -187,14 +187,12 @@ class OrderService
     }
     public function transitionStatusByStaff(
         User $staff,
-        int $outletId,
         int $orderId,
         string $nextStatus,
         ?string $cancelReason = null
     ): Order {
-        return DB::transaction(function () use ($staff, $outletId, $orderId, $nextStatus, $cancelReason) {
+        return DB::transaction(function () use ($staff, $orderId, $nextStatus, $cancelReason) {
             $order = Order::where('id', $orderId)
-                ->where('outlet_id', $outletId)
                 ->lockForUpdate()
                 ->first();
 
