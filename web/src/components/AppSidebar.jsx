@@ -7,7 +7,7 @@ import {
   Settings,
   X,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { logout as logoutRequest } from "../services/authService";
 import { useAuthStore } from "../store/authStore";
 
 const ROLE_LABEL = { barista: "Barista", admin: "Admin" };
@@ -17,7 +17,7 @@ const NAV_ITEMS = [
   { to: "/stok-menu", label: "Stok Menu Outlet", icon: Package },
   {
     to: "/master-menu",
-    label: "Master Menu & Kategori",
+    label: "Master Menu",
     icon: Settings,
     adminOnly: true,
   },
@@ -30,7 +30,7 @@ const AppSidebar = ({ open, onClose }) => {
 
   const handleLogout = async () => {
     try {
-      await api.post("/auth/logout");
+      await logoutRequest();
     } catch {
       // backend / jaringan gagal: sesi lokal tetap dibersihkan
     }

@@ -615,7 +615,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 > [!TIP]
 > Ganti placeholder assignee (`@backend-dev`, `@frontend-dev`, `@mobile-dev`) dengan username GitHub anggota tim sebenarnya saat memindahkan daftar issue di bawah ke tab **GitHub Issues**.
 
-### 5.2 Ringkasan 15 GitHub Issues
+### 5.2 Ringkasan 16 GitHub Issues
 
 | Kode | Judul Issue | Label | Assignee | Dependensi |
 | :--- | :--- | :--- | :--- | :--- |
@@ -629,6 +629,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 | `FE-02` | Layar Antrean Pesanan Masuk per Outlet (FIFO 3 Kolom, Auto-Refresh 5s, Cari Kode, Kontak HP) | `frontend` | `@frontend-dev` | `FE-01` |
 | `FE-03` | Aksi Ubah Status Terkunci (`BR-02`), Pembatalan di `MENUNGGU` & Penanganan Konflik | `frontend` | `@frontend-dev` | `FE-02` |
 | `FE-04` | Halaman Toggle Stok Menu 1-Klik (`BR-04`) & Manajemen CRUD Menu/Kategori Admin | `frontend` | `@frontend-dev` | `FE-01` |
+| `FE-05` | Refactor Arsitektur Berlapis Web (`services` / `store` / `components`) | `frontend` | `@frontend-dev` | `FE-01` |
 | `MOB-01` | Setup Proyek Flutter, Implementasi Tema Light/Dark, Env Mock API & Auth (Register `phone_number`) | `mobile` | `@mobile-dev` | `API-02` |
 | `MOB-02` | Layar Pilih 3 Outlet (Status Buka/Tutup `BR-07`) & Katalog 12 Menu / 4 Kategori (`BR-04`) | `mobile` | `@mobile-dev` | `MOB-01` |
 | `MOB-03` | Manajemen Keranjang (Single-Outlet, Stepper Maks 5 Porsi `BR-03`, Banner Tutup `BR-07`) | `mobile` | `@mobile-dev` | `MOB-02` |
@@ -709,35 +710,46 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
   - [ ] Halaman **"Master Menu & Kategori"** hanya tampil untuk `admin` dengan fitur tambah, edit harga/deskripsi/gambar (`image_url` beserta pratinjau gambar), pengelolaan `icon` kategori, dan hapus menu.
   - [ ] Modal edit harga menu menampilkan teks pengingat bahwa perubahan harga tidak mengubah pesanan yang sudah dibuat (**BR-05**).
 
-#### 11. `[MOB-01]` Setup Flutter, Tema `DESIGN.md`, Env Mock API & Auth Pelanggan
+#### 11. `[FE-05]` Refactor Arsitektur Berlapis Web (`services` / `store` / `components`)
+- **Label:** `frontend` · **Assignee:** `@fella404` · **Dependensi:** `FE-01`
+- **Latar Belakang:** Kode web saat ini mencampur tanggung jawab: pemanggilan API ada di dalam komponen/halaman (mis. `pages/LoginPage.jsx`, `components/AppSidebar.jsx`), di dalam store (`store/orderStore.js`), sementara `store/orderSelectors.js` mencampur logika antrean, aturan transisi status, dan formatter tampilan. Belum ada lapisan khusus untuk API calls.
+- **Kriteria Selesai:**
+  - [ ] Terbentuk 3 lapisan yang jelas: **`services/`** (seluruh pemanggilan HTTP: `apiClient.js`, `authService.js`, `orderService.js`), **`store/`** (state UI & logika: `authStore.js`, `orderStore.js`, `orderSelectors.js`), dan **`components/` + `pages/`** (tampilan yang mengonsumsi store/service).
+  - [ ] Tidak ada lagi pemanggilan `api.*` (axios) langsung di `components/` maupun `pages/`; seluruh request melewati `services/`.
+  - [ ] Formatter tampilan (`formatRupiah`, `formatClock`) dipindah keluar dari `store/orderSelectors.js` ke lapisan util, sehingga `orderSelectors.js` hanya menyimpan logika antrean (`groupOrders`, `filterOrders`) dan aturan bisnis (`NEXT_ACTION`, `canCancel`).
+  - [ ] Folder `lib/` yang lama (bucket ambigu `api.js`, `session.js`, `validateLogin.js`) dibubarkan; helper murni dipindah ke util.
+  - [ ] Kode mati (mis. `components/queue/OutletSwitcher.jsx` yang tidak diimpor) dihapus.
+  - [ ] `npm run lint`, `npm test` (`node --test src/store`), dan `npm run build` tetap hijau; perilaku fungsional (login, antrean, aksi status, logout) tidak berubah.
+
+#### 12. `[MOB-01]` Setup Flutter, Tema `DESIGN.md`, Env Mock API & Auth Pelanggan
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `API-02`
 - **Kriteria Selesai:**
   - [ ] Base URL API dikonfigurasi lewat `--dart-define=API_BASE_URL` agar dapat berpindah mulus dari Mock API ke Laravel API.
   - [ ] `ThemeData` Light & Dark Mode + `KopiKitaStatusColors` diimplementasikan persis sesuai nilai hex pada `DESIGN.md` (termasuk `onPrimary: #171412` pada `#FF7F43`) dengan `Outfit`, `Work Sans`, `JetBrains Mono`, dan `phosphor_flutter`.
   - [ ] Layar Register mewajibkan input `name`, `email`, `phone_number` (validasi format HP Indonesia), dan `password`; token disimpan di `flutter_secure_storage`.
 
-#### 12. `[MOB-02]` Layar Pilih 3 Outlet & Katalog Menu per Outlet
+#### 13. `[MOB-02]` Layar Pilih 3 Outlet & Katalog Menu per Outlet
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-01`
 - **Kriteria Selesai:**
   - [ ] Layar pilih outlet menampilkan ke-3 outlet dengan indikator status `BUKA` / `TUTUP` berdasar `is_open_now` dari server (**BR-07**).
   - [ ] Layar katalog menampilkan filter tab **4 kategori** beserta `icon` masing-masing kategori, kolom pencarian menu, serta daftar menu outlet aktif dengan thumbnail gambar dari `image_url` (fallback ke ikon placeholder `Coffee` bila `null`).
   - [ ] Menu berstatus `is_available = false` tampil redup (`opacity: 0.58`) dengan badge **"Habis"** dan tombol tambah dinonaktifkan (**BR-04**); seluruh target sentuh minimal `44pt` / `48dp`.
 
-#### 13. `[MOB-03]` Manajemen Keranjang Belanja & Validasi Batas Porsi
+#### 14. `[MOB-03]` Manajemen Keranjang Belanja & Validasi Batas Porsi
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-02`
 - **Kriteria Selesai:**
   - [ ] Keranjang menegakkan aturan 1 keranjang = 1 outlet (muncul dialog konfirmasi kosongkan keranjang jika user menambah menu dari outlet berbeda).
   - [ ] Stepper kuantitas per menu berhenti di angka `5` dengan umpan balik *"Maksimal 5 porsi per menu"* (**BR-03**), serta menyediakan field opsional `customer_note`.
   - [ ] Jika outlet tutup (`is_open_now = false`), tampil banner informatif jam buka `07.00–17.00 WIB` dan tombol checkout dinonaktifkan jelas (**BR-07**).
 
-#### 14. `[MOB-04]` Checkout Pre-Order & Tiket Kode Pengambilan 6 Karakter
+#### 15. `[MOB-04]` Checkout Pre-Order & Tiket Kode Pengambilan 6 Karakter
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-03`
 - **Kriteria Selesai:**
   - [ ] Menekan "Buat Pesanan" memanggil `POST /api/v1/orders`, mengosongkan keranjang saat sukses (`201`), dan membuka layar Tiket Pesanan Aktif.
   - [ ] Tiket menampilkan **Kode Pengambilan 6 Karakter** berukuran `32px` `JetBrains Mono` di atas kartu gelap `#171412` (`DESIGN.md` §6.2) serta rincian item & total `tabular-nums`.
   - [ ] Penolakan `OUTLET_CLOSED`, `MENU_UNAVAILABLE`, dan `MAX_QUANTITY_EXCEEDED` ditangani ramah tanpa menghapus item keranjang yang masih valid.
 
-#### 15. `[MOB-05]` Pantau Status Pesanan, Riwayat Snapshot & Pembatalan
+#### 16. `[MOB-05]` Pantau Status Pesanan, Riwayat Snapshot & Pembatalan
 - **Label:** `mobile` · **Assignee:** `@kim-sana` · **Dependensi:** `MOB-04`
 - **Kriteria Selesai:**
   - [ ] Layar detail pesanan aktif menampilkan stepper visual 4 tahap (`MENUNGGU` → `DIPROSES` → `SIAP_DIAMBIL` → `SELESAI`) dengan polling otomatis tiap 5–10 detik dan pull-to-refresh (berhenti polling saat mencapai status final).

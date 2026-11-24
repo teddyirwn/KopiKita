@@ -2,11 +2,8 @@ import { useState } from "react";
 import { Copy, Phone } from "lucide-react";
 import toast from "react-hot-toast";
 import CancelOrderDialog from "./CancelOrderDialog";
-import {
-  formatRupiah,
-  NEXT_ACTION,
-  canCancel,
-} from "../../store/orderSelectors";
+import { NEXT_ACTION, canCancel } from "../../store/orderSelectors";
+import { formatRupiah } from "../../utils/format";
 import { useOrderStore } from "../../store/orderStore";
 
 const STATUS_BADGE = {
