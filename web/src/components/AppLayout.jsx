@@ -3,13 +3,13 @@ import { Outlet, useLocation } from "react-router-dom";
 import { Menu, Volume2, VolumeX } from "lucide-react";
 import AppSidebar from "./AppSidebar";
 import OutletPicker from "./OutletPicker";
-import { formatClock } from "../store/orderSelectors";
+import { formatClock } from "../utils/format";
 import { useOrderStore } from "../store/orderStore";
 
 const PAGE_TITLES = {
   "/": "Antrean Pesanan",
   "/stok-menu": "Stok Menu Outlet",
-  "/master-menu": "Master Menu & Kategori",
+  "/master-menu": "Master Menu",
 };
 
 const AppLayout = () => {

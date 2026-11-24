@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api } from "../lib/api";
+import { getOutlets, getTodayOrders, updateOrderStatus } from "../services/orderService";
 import { useAuthStore } from "./authStore";
 
 export const useOrderStore = create((set, get) => ({
@@ -43,8 +43,7 @@ export const useOrderStore = create((set, get) => ({
     }));
 
     try {
-      const { data } = await api.get("/outlets");
-      const outlets = data.data ?? [];
+      const outlets = await getOutlets();
       set((state) => ({
         outlets,
         outletId: state.outletId ?? outlets[0]?.id ?? null,
@@ -59,12 +58,9 @@ export const useOrderStore = create((set, get) => ({
     if (!outletId) return;
 
     try {
-      const { data } = await api.get(`/admin/outlets/${outletId}/orders`, {
-        params: { date: "today" },
-      });
+      const next = await getTodayOrders(outletId);
       if (get().outletId !== outletId) return; // balapan saat admin ganti outlet
 
-      const next = data.data ?? [];
       const known = new Set(orders.map((order) => order.id));
       const newOrderIds = next
         .filter((order) => !known.has(order.id))
@@ -101,9 +97,7 @@ export const useOrderStore = create((set, get) => ({
   setOrderStatus: async (orderId, status) => {
     set({ pendingOrderId: orderId });
     try {
-      const { data } = await api.patch(`/admin/orders/${orderId}/status`, {
-        status,
-      });
+      const data = await updateOrderStatus(orderId, status);
       await get().loadOrders();
       return { ok: true, message: data.message ?? "Status pesanan diperbarui." };
     } catch (error) {
