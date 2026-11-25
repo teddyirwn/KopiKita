@@ -260,6 +260,60 @@ class CatalogController extends ChangeNotifier {
     ]);
   }
 
+  /// Fetches fresh menus and outlet status for [outletId] without altering
+  /// active catalog filters when [outletId] differs from [selectedOutlet].
+  Future<OutletMenuCatalog?> fetchMenusForOutlet(int outletId) async {
+    if (_isDisposed) {
+      return null;
+    }
+
+    final token = _tokenProvider();
+    if (token == null || token.isEmpty) {
+      return null;
+    }
+
+    try {
+      final response = await _repository.getOutletMenus(
+        token: token,
+        outletId: outletId,
+      );
+
+      if (_isDisposed) {
+        return null;
+      }
+
+      final catalog = response.data;
+      _outlets = _outlets
+          .map(
+            (item) => item.id == catalog.outlet.id
+                ? item.mergeWith(catalog.outlet)
+                : item,
+          )
+          .toList(growable: false);
+
+      if (_selectedOutlet != null && _selectedOutlet!.id == catalog.outlet.id) {
+        _selectedOutlet = _selectedOutlet!.mergeWith(catalog.outlet);
+        if (!hasActiveFilters) {
+          _menus = catalog.menus;
+        }
+      }
+
+      _updateServerTime(response.rawServerTime);
+      _safeNotify();
+      return catalog;
+    } on ApiException catch (e) {
+      if (_isDisposed) {
+        return null;
+      }
+      if (e.statusCode == 401) {
+        await _onUnauthorized(e.message);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void reset() {
     _searchDebounce?.cancel();
     _menuRequestSeq++;

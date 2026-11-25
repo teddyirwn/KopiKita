@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:http/http.dart' as http;
 
@@ -6,6 +7,9 @@ import '../../features/auth/models/user_model.dart';
 import '../../features/catalog/models/category_model.dart';
 import '../../features/catalog/models/menu_model.dart';
 import '../../features/catalog/models/outlet_model.dart';
+import '../../features/orders/models/order_item_model.dart';
+import '../../features/orders/models/order_model.dart';
+import '../../features/orders/models/order_status.dart';
 import '../config/app_config.dart';
 import 'api_exception.dart';
 import 'api_response.dart';
@@ -75,18 +79,40 @@ class ApiClient {
     Set<String>? mockUnavailableKeys,
   })  : _httpClient = httpClient ?? http.Client(),
         _nowProvider = nowProvider ?? DateTime.now,
-        _mockOutletOpenOverrides = Map<int, bool>.unmodifiable(
+        _mockOutletOpenOverrides = Map<int, bool>.from(
           mockOutletOpenOverrides ?? const <int, bool>{},
         ),
-        _mockUnavailableKeys = Set<String>.unmodifiable(
+        _mockUnavailableKeys = Set<String>.from(
           mockUnavailableKeys ?? const <String>{'1_10', '2_7'},
         );
+
+  static const String _pickupCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
   final AppConfig config;
   final http.Client _httpClient;
   final DateTime Function() _nowProvider;
   final Map<int, bool> _mockOutletOpenOverrides;
   final Set<String> _mockUnavailableKeys;
+  final Random _random = Random();
+
+  /// Overrides outlet open/closed status in in-app mock mode (`BR-07`).
+  void setMockOutletOpen(int outletId, bool isOpen) {
+    _mockOutletOpenOverrides[outletId] = isOpen;
+  }
+
+  /// Overrides per-outlet menu availability in in-app mock mode (`BR-04`).
+  void setMockMenuAvailability({
+    required int outletId,
+    required int menuId,
+    required bool isAvailable,
+  }) {
+    final key = '${outletId}_$menuId';
+    if (isAvailable) {
+      _mockUnavailableKeys.remove(key);
+    } else {
+      _mockUnavailableKeys.add(key);
+    }
+  }
 
   // In-memory mock store synced with `mock-api/server.php` and PRD §7.4.
   final List<_MockUserRecord> _mockUsers = <_MockUserRecord>[
@@ -135,8 +161,12 @@ class ApiClient {
   ];
 
   final Map<String, int> _mockTokens = <String, int>{};
+  final List<OrderModel> _mockOrders = <OrderModel>[];
   int _nextMockUserId = 15;
+  int _nextMockOrderId = 201;
   int _mockTokenCounter = 1;
+
+  List<OrderModel> get mockOrders => List<OrderModel>.unmodifiable(_mockOrders);
 
   static const List<OutletModel> _mockOutlets = <OutletModel>[
     OutletModel(
@@ -524,12 +554,49 @@ class ApiClient {
     });
   }
 
+  Future<ApiResponse<OrderModel>> createOrder({
+    required String token,
+    required Map<String, dynamic> payload,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockCreateOrder(
+        token: token,
+        payload: payload,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendJson(
+      method: 'POST',
+      path: '/orders',
+      token: token,
+      body: payload,
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<OrderModel>(json, (data) {
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format data pesanan tidak valid pada respons server.',
+        );
+      }
+      return OrderModel.fromJson(data);
+    });
+  }
+
   Future<Map<String, dynamic>> _sendJson({
     required String method,
     required String path,
     String? token,
     Map<String, dynamic>? body,
     Map<String, String>? queryParameters,
+    Map<String, String>? extraHeaders,
   }) async {
     final uri = config.buildUri(path, queryParameters);
     final headers = <String, String>{
@@ -538,6 +605,7 @@ class ApiClient {
       if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
       if (config.mockScenario != null && config.mockScenario!.isNotEmpty)
         'X-Mock-Scenario': config.mockScenario!,
+      ...?extraHeaders,
     };
 
     late http.Response response;
@@ -845,6 +913,274 @@ class ApiClient {
     return _mockUsers
         .firstWhere((record) => record.user.id == userId)
         .user;
+  }
+
+  Future<ApiResponse<OrderModel>> _mockCreateOrder({
+    required String token,
+    required Map<String, dynamic> payload,
+    String? mockScenarioOverride,
+  }) async {
+    _requireMockCustomerUser(token);
+
+    final effectiveScenario =
+        (mockScenarioOverride ?? config.mockScenario)?.trim().toUpperCase();
+    final rawItems = payload['items'];
+    final itemList = rawItems is List<dynamic> ? rawItems : const <dynamic>[];
+
+    if (effectiveScenario == 'OUTLET_CLOSED') {
+      throw ApiException(
+        statusCode: 422,
+        code: 'OUTLET_CLOSED',
+        message:
+            'Outlet tutup. Pemesanan hanya diterima pukul 07.00–17.00 WIB.',
+        details: <String, dynamic>{
+          'server_time': _currentWibIso(),
+          'open_time': '07:00:00',
+          'close_time': '17:00:00',
+        },
+      );
+    }
+
+    if (effectiveScenario == 'MENU_UNAVAILABLE') {
+      final firstMenuId = itemList
+              .whereType<Map<String, dynamic>>()
+              .map((entry) => (entry['menu_id'] as num?)?.toInt())
+              .whereType<int>()
+              .firstOrNull ??
+          10;
+      final matchedMenu = _mockMenus
+          .where((menu) => menu.id == firstMenuId)
+          .firstOrNull;
+      throw ApiException(
+        statusCode: 422,
+        code: 'MENU_UNAVAILABLE',
+        message: 'Sebagian menu pada pesanan Anda sedang habis di outlet ini.',
+        details: <String, dynamic>{
+          'unavailable_menus': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'menu_id': firstMenuId,
+              'name': matchedMenu?.name ?? 'Butter Croissant',
+            },
+          ],
+        },
+      );
+    }
+
+    if (effectiveScenario == 'MAX_QUANTITY_EXCEEDED') {
+      final firstMenuId = itemList
+              .whereType<Map<String, dynamic>>()
+              .map((entry) => (entry['menu_id'] as num?)?.toInt())
+              .whereType<int>()
+              .firstOrNull ??
+          1;
+      throw ApiException(
+        statusCode: 422,
+        code: 'MAX_QUANTITY_EXCEEDED',
+        message: 'Maksimal 5 porsi per menu dalam satu pesanan.',
+        details: <String, dynamic>{
+          'violations': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'menu_id': firstMenuId,
+              'requested_quantity': 6,
+              'max_allowed': 5,
+            },
+          ],
+        },
+      );
+    }
+
+    final rawOutletId = (payload['outlet_id'] as num?)?.toInt();
+    if (rawOutletId == null) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'outlet_id wajib diisi.',
+        details: <String, dynamic>{
+          'fields': <String, String>{'outlet_id': 'outlet_id wajib diisi.'},
+        },
+      );
+    }
+
+    final baseOutlet =
+        _mockOutlets.where((outlet) => outlet.id == rawOutletId).firstOrNull;
+    if (baseOutlet == null) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Outlet tidak ditemukan',
+      );
+    }
+
+    final isOutletOpen =
+        _mockOutletOpenOverrides[rawOutletId] ?? baseOutlet.isOpenNow;
+    if (!isOutletOpen) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'OUTLET_CLOSED',
+        message:
+            'Outlet tutup. Pemesanan hanya diterima pukul 07.00–17.00 WIB.',
+        details: <String, dynamic>{
+          'server_time': _currentWibIso(),
+          'open_time': baseOutlet.openTime,
+          'close_time': baseOutlet.closeTime,
+        },
+      );
+    }
+
+    if (itemList.isEmpty) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Pesanan minimal berisi 1 menu.',
+        details: <String, dynamic>{
+          'fields': <String, String>{
+            'items': 'items wajib berupa array dan tidak boleh kosong.',
+          },
+        },
+      );
+    }
+
+    final qtyByMenu = <int, int>{};
+    for (final rawEntry in itemList) {
+      if (rawEntry is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'Format item pesanan tidak valid.',
+        );
+      }
+      final menuId = (rawEntry['menu_id'] as num?)?.toInt();
+      final quantity = (rawEntry['quantity'] as num?)?.toInt();
+      if (menuId == null || menuId < 1 || quantity == null) {
+        throw const ApiException(
+          statusCode: 422,
+          code: 'VALIDATION_ERROR',
+          message: 'menu_id dan quantity wajib berupa angka valid.',
+        );
+      }
+      qtyByMenu[menuId] = (qtyByMenu[menuId] ?? 0) + quantity;
+    }
+
+    final violations = <Map<String, dynamic>>[];
+    for (final entry in qtyByMenu.entries) {
+      if (entry.value < 1 || entry.value > 5) {
+        violations.add(<String, dynamic>{
+          'menu_id': entry.key,
+          'requested_quantity': entry.value,
+          'max_allowed': 5,
+        });
+      }
+    }
+    if (violations.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'MAX_QUANTITY_EXCEEDED',
+        message: 'Maksimal 5 porsi per menu dalam satu pesanan.',
+        details: <String, dynamic>{'violations': violations},
+      );
+    }
+
+    final unavailableMenus = <Map<String, dynamic>>[];
+    final orderItems = <OrderItemModel>[];
+    var totalAmount = 0;
+
+    for (final entry in qtyByMenu.entries) {
+      final menuId = entry.key;
+      final quantity = entry.value;
+      final seed = _mockMenus.where((menu) => menu.id == menuId).firstOrNull;
+      if (seed == null ||
+          _mockUnavailableKeys.contains('${rawOutletId}_$menuId')) {
+        unavailableMenus.add(<String, dynamic>{
+          'menu_id': menuId,
+          'name': seed?.name ?? 'Menu #$menuId',
+        });
+        continue;
+      }
+
+      final subtotal = seed.basePrice * quantity;
+      totalAmount += subtotal;
+      orderItems.add(
+        OrderItemModel(
+          menuId: seed.id,
+          menuNameSnapshot: seed.name,
+          unitPriceSnapshot: seed.basePrice,
+          quantity: quantity,
+          subtotal: subtotal,
+        ),
+      );
+    }
+
+    if (unavailableMenus.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'MENU_UNAVAILABLE',
+        message: 'Sebagian menu pada pesanan Anda sedang habis di outlet ini.',
+        details: <String, dynamic>{'unavailable_menus': unavailableMenus},
+      );
+    }
+
+    final pickupDate = _currentWibDate();
+    final pickupCode = _generateUniqueMockPickupCode(pickupDate);
+    final rawNote = (payload['customer_note'] as String?)?.trim();
+    final createdAt = _currentWibIso();
+
+    final order = OrderModel(
+      id: _nextMockOrderId++,
+      outletId: baseOutlet.id,
+      outlet: OrderOutletSummary(
+        id: baseOutlet.id,
+        code: baseOutlet.code,
+        name: baseOutlet.name,
+        locationDetail: baseOutlet.locationDetail,
+      ),
+      pickupCode: pickupCode,
+      pickupDate: pickupDate,
+      status: OrderStatus.menunggu,
+      totalAmount: totalAmount,
+      customerNote: (rawNote == null || rawNote.isEmpty) ? null : rawNote,
+      createdAt: createdAt,
+      items: List<OrderItemModel>.unmodifiable(orderItems),
+    );
+    _mockOrders.add(order);
+
+    return ApiResponse<OrderModel>(
+      success: true,
+      message: 'Pesanan berhasil dibuat',
+      rawServerTime: createdAt,
+      data: order,
+    );
+  }
+
+  String _generateUniqueMockPickupCode(String pickupDate) {
+    final usedToday = _mockOrders
+        .where((order) => order.pickupDate == pickupDate)
+        .map((order) => order.pickupCode)
+        .toSet();
+
+    for (var attempt = 0; attempt < 10; attempt++) {
+      final buffer = StringBuffer();
+      for (var i = 0; i < 6; i++) {
+        buffer.write(
+          _pickupCodeAlphabet[_random.nextInt(_pickupCodeAlphabet.length)],
+        );
+      }
+      final candidate = buffer.toString();
+      if (!usedToday.contains(candidate)) {
+        return candidate;
+      }
+    }
+
+    throw const ApiException(
+      statusCode: 500,
+      code: 'PICKUP_CODE_GENERATION_FAILED',
+      message: 'Gagal menghasilkan kode pengambilan unik. Silakan coba lagi.',
+    );
+  }
+
+  String _currentWibDate() {
+    final wib = _nowProvider().toUtc().add(const Duration(hours: 7));
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
+    return '${wib.year}-${twoDigits(wib.month)}-${twoDigits(wib.day)}';
   }
 
   String _currentWibIso() {

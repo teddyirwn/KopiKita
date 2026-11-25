@@ -7,6 +7,7 @@ import '../../cart/controllers/cart_controller.dart';
 import '../../cart/screens/cart_screen.dart';
 import '../../cart/widgets/floating_cart_bar.dart';
 import '../../cart/widgets/outlet_switch_confirm_dialog.dart';
+import '../../orders/controllers/order_controller.dart';
 import '../controllers/catalog_controller.dart';
 import '../models/menu_model.dart';
 import '../models/outlet_model.dart';
@@ -25,12 +26,14 @@ class MenuCatalogScreen extends StatefulWidget {
     required this.authController,
     required this.catalogController,
     required this.cartController,
+    required this.orderController,
     this.onAddMenu,
   });
 
   final AuthController authController;
   final CatalogController catalogController;
   final CartController cartController;
+  final OrderController orderController;
   final ValueChanged<MenuModel>? onAddMenu;
 
   @override
@@ -98,6 +101,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
           authController: widget.authController,
           catalogController: widget.catalogController,
           cartController: widget.cartController,
+          orderController: widget.orderController,
           fallbackOutlet: fallbackOutlet,
         ),
       ),

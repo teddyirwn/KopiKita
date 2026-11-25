@@ -8,19 +8,23 @@ import '../../catalog/controllers/catalog_controller.dart';
 import '../../catalog/models/outlet_model.dart';
 import '../../catalog/widgets/outlet_closed_banner.dart';
 import '../../catalog/widgets/outlet_status_badge.dart';
+import '../../orders/controllers/order_controller.dart';
+import '../../orders/screens/order_ticket_screen.dart';
 import '../controllers/cart_controller.dart';
 import '../models/cart_item_model.dart';
+import '../widgets/checkout_error_banner.dart';
 import '../widgets/quantity_stepper.dart';
 
-/// `[MOB-03]` Shopping cart screen enforcing single-outlet scope,
-/// `BR-03` max 5 portions per menu, optional `customer_note`, and `BR-07`
-/// closed-outlet banner with disabled checkout.
+/// `[MOB-03]` & `[MOB-04]` Shopping cart screen enforcing single-outlet scope,
+/// `BR-03` max 5 portions per menu, optional `customer_note`, `BR-07`
+/// closed-outlet banner, and `POST /orders` checkout submission.
 class CartScreen extends StatefulWidget {
   const CartScreen({
     super.key,
     required this.authController,
     required this.catalogController,
     required this.cartController,
+    required this.orderController,
     this.fallbackOutlet,
     this.onCheckoutPressed,
   });
@@ -28,6 +32,7 @@ class CartScreen extends StatefulWidget {
   final AuthController authController;
   final CatalogController catalogController;
   final CartController cartController;
+  final OrderController orderController;
   final OutletModel? fallbackOutlet;
   final VoidCallback? onCheckoutPressed;
 
@@ -50,6 +55,7 @@ class _CartScreenState extends State<CartScreen> {
   @override
   void dispose() {
     widget.cartController.removeListener(_syncNoteController);
+    widget.orderController.clearCheckoutError(notify: false);
     _noteController.dispose();
     super.dispose();
   }
@@ -78,10 +84,47 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   void _handleIncrementItem(CartItemModel item) {
+    widget.orderController.clearCheckoutError();
     final status = widget.cartController.incrementItem(item.menu.id);
     if (status == CartAddStatus.reachedMaxLimit ||
         status == CartAddStatus.alreadyAtMaxLimit) {
       _showMaxLimitFeedback();
+    }
+  }
+
+  Future<void> _refreshCart() async {
+    final cartOutlet = widget.cartController.outlet;
+    final needsDedicatedCartFetch = cartOutlet != null &&
+        (widget.catalogController.selectedOutlet?.id != cartOutlet.id ||
+            widget.catalogController.hasActiveFilters);
+
+    await Future.wait<void>(<Future<void>>[
+      widget.catalogController.refreshCatalog(),
+      if (needsDedicatedCartFetch)
+        widget.catalogController.fetchMenusForOutlet(cartOutlet.id).then((
+          fresh,
+        ) {
+          if (fresh != null && mounted) {
+            widget.cartController.syncOutlet(fresh.outlet);
+            widget.cartController.syncMenusForOutlet(
+              outletId: cartOutlet.id,
+              menus: fresh.menus,
+              markMissingAsUnavailable: true,
+            );
+          }
+        }),
+    ]);
+
+    if (cartOutlet != null &&
+        !needsDedicatedCartFetch &&
+        mounted &&
+        widget.catalogController.menusError == null &&
+        !widget.catalogController.hasActiveFilters) {
+      widget.cartController.syncMenusForOutlet(
+        outletId: cartOutlet.id,
+        menus: widget.catalogController.menus,
+        markMissingAsUnavailable: true,
+      );
     }
   }
 
@@ -114,28 +157,36 @@ class _CartScreenState extends State<CartScreen> {
     );
 
     if (shouldClear == true && mounted) {
+      widget.orderController.clearCheckoutError();
       widget.cartController.clear();
     }
   }
 
-  void _handleCheckout() {
-    if (!widget.cartController.canCheckout) {
+  Future<void> _handleCheckout() async {
+    if (widget.orderController.isSubmitting ||
+        !widget.cartController.canCheckout) {
       return;
     }
     if (widget.onCheckoutPressed != null) {
       widget.onCheckoutPressed!();
       return;
     }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Ringkasan pesanan siap dikirim (Checkout POST /orders aktif pada tahap MOB-04).',
-        ),
-        duration: Duration(seconds: 2),
-      ),
+
+    final createdOrder = await widget.orderController.submitCheckout(
+      cartController: widget.cartController,
+      catalogController: widget.catalogController,
     );
+    if (createdOrder != null && mounted) {
+      await Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => OrderTicketScreen(
+            authController: widget.authController,
+            order: createdOrder,
+            showOrderCreatedBanner: true,
+          ),
+        ),
+      );
+    }
   }
 
   @override
@@ -151,12 +202,19 @@ class _CartScreenState extends State<CartScreen> {
         widget.authController,
         widget.catalogController,
         widget.cartController,
+        widget.orderController,
       ]),
       builder: (context, _) {
         final cart = widget.cartController;
-        final displayOutlet = cart.outlet ??
-            widget.fallbackOutlet ??
-            widget.catalogController.selectedOutlet;
+        final rawFallback =
+            widget.fallbackOutlet ?? widget.catalogController.selectedOutlet;
+        final freshFallback = rawFallback == null
+            ? null
+            : widget.catalogController.outlets
+                    .where((candidate) => candidate.id == rawFallback.id)
+                    .firstOrNull ??
+                rawFallback;
+        final displayOutlet = cart.outlet ?? freshFallback;
         final isOutletOpen = displayOutlet?.isOpenNow ?? true;
         final operatingHours =
             displayOutlet?.formattedOperatingHours ?? '07.00–17.00 WIB';
@@ -179,7 +237,9 @@ class _CartScreenState extends State<CartScreen> {
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  onPressed: _confirmClearCart,
+                  onPressed: widget.orderController.isSubmitting
+                      ? null
+                      : _confirmClearCart,
                   icon: const Icon(PhosphorIconsRegular.trash),
                 ),
               IconButton(
@@ -197,7 +257,7 @@ class _CartScreenState extends State<CartScreen> {
           ),
           body: SafeArea(
             child: RefreshIndicator(
-              onRefresh: widget.catalogController.refreshCatalog,
+              onRefresh: _refreshCart,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
@@ -230,6 +290,7 @@ class _CartScreenState extends State<CartScreen> {
                   totalItemCount: cart.totalItemCount,
                   totalAmount: cart.totalAmount,
                   canCheckout: cart.canCheckout,
+                  isSubmitting: widget.orderController.isSubmitting,
                   isOutletOpen: isOutletOpen,
                   hasUnavailableItems: cart.hasUnavailableItems,
                   operatingHours: operatingHours,
@@ -327,10 +388,19 @@ class _CartScreenState extends State<CartScreen> {
   }) {
     final theme = Theme.of(context);
     final note = cart.customerNote;
+    final checkoutError = widget.orderController.lastCheckoutError;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
+        if (checkoutError != null) ...<Widget>[
+          CheckoutErrorBanner(
+            error: checkoutError,
+            onDismiss: widget.orderController.clearCheckoutError,
+            onRetry: checkoutError.isRetryable ? _handleCheckout : null,
+          ),
+          const SizedBox(height: 12),
+        ],
         if (!isOutletOpen) ...<Widget>[
           OutletClosedBanner(
             key: const Key('cart_outlet_closed_banner'),
@@ -345,7 +415,10 @@ class _CartScreenState extends State<CartScreen> {
             unavailableNames:
                 cart.unavailableItems.map((e) => e.menu.name).toList(),
             style: statusColors.dibatalkan,
-            onRemoveUnavailable: cart.removeUnavailableItems,
+            onRemoveUnavailable: () {
+              widget.orderController.clearCheckoutError();
+              cart.removeUnavailableItems();
+            },
           ),
           const SizedBox(height: 12),
         ],
@@ -383,13 +456,23 @@ class _CartScreenState extends State<CartScreen> {
         for (int i = 0; i < cart.items.length; i++) ...<Widget>[
           _CartItemCard(
             item: cart.items[i],
+            isOutletOpen: isOutletOpen,
+            isViolated:
+                checkoutError?.violatedMenuIds.contains(cart.items[i].menu.id) ??
+                    false,
             resolvedImageUrl: widget.authController.config.resolveMediaUrl(
               cart.items[i].menu.imageUrl,
             ),
-            onDecrement: () => cart.decrementItem(cart.items[i].menu.id),
+            onDecrement: () {
+              widget.orderController.clearCheckoutError();
+              cart.decrementItem(cart.items[i].menu.id);
+            },
             onIncrement: () => _handleIncrementItem(cart.items[i]),
             onMaxLimitTap: _showMaxLimitFeedback,
-            onRemove: () => cart.removeItem(cart.items[i].menu.id),
+            onRemove: () {
+              widget.orderController.clearCheckoutError();
+              cart.removeItem(cart.items[i].menu.id);
+            },
           ),
           if (i < cart.items.length - 1) const SizedBox(height: 12),
         ],
@@ -585,14 +668,18 @@ class _CartOutletCard extends StatelessWidget {
 class _CartItemCard extends StatelessWidget {
   const _CartItemCard({
     required this.item,
+    required this.isOutletOpen,
     required this.resolvedImageUrl,
     required this.onDecrement,
     required this.onIncrement,
     required this.onMaxLimitTap,
     required this.onRemove,
+    this.isViolated = false,
   });
 
   final CartItemModel item;
+  final bool isOutletOpen;
+  final bool isViolated;
   final String? resolvedImageUrl;
   final VoidCallback onDecrement;
   final VoidCallback onIncrement;
@@ -605,11 +692,21 @@ class _CartItemCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final statusColors = theme.extension<KopiKitaStatusColors>()!;
     final menu = item.menu;
+    final canIncrement = menu.isAvailable && isOutletOpen;
 
     return Opacity(
       opacity: menu.isAvailable ? 1.0 : 0.58,
       child: Card(
         key: Key('cart_item_card_${menu.id}'),
+        shape: isViolated
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(
+                  color: statusColors.dibatalkan.border,
+                  width: 1.5,
+                ),
+              )
+            : null,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -734,10 +831,10 @@ class _CartItemCard extends StatelessWidget {
                     menuId: menu.id,
                     itemName: menu.name,
                     quantity: item.quantity,
-                    incrementDisabled: !menu.isAvailable,
+                    incrementDisabled: !canIncrement,
                     showMaxHint: false,
                     onDecrement: onDecrement,
-                    onIncrement: menu.isAvailable ? onIncrement : null,
+                    onIncrement: canIncrement ? onIncrement : null,
                     onMaxLimitTap: onMaxLimitTap,
                   ),
                 ],
@@ -1054,6 +1151,7 @@ class _CartCheckoutBar extends StatelessWidget {
     required this.totalItemCount,
     required this.totalAmount,
     required this.canCheckout,
+    required this.isSubmitting,
     required this.isOutletOpen,
     required this.hasUnavailableItems,
     required this.operatingHours,
@@ -1063,6 +1161,7 @@ class _CartCheckoutBar extends StatelessWidget {
   final int totalItemCount;
   final int totalAmount;
   final bool canCheckout;
+  final bool isSubmitting;
   final bool isOutletOpen;
   final bool hasUnavailableItems;
   final String operatingHours;
@@ -1073,16 +1172,32 @@ class _CartCheckoutBar extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    final IconData buttonIcon;
+    final Widget buttonIcon;
     final String buttonLabel;
-    if (!isOutletOpen) {
-      buttonIcon = PhosphorIconsRegular.clock;
+    if (isSubmitting) {
+      buttonIcon = SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      );
+      buttonLabel = 'Memproses Pesanan...';
+    } else if (!isOutletOpen) {
+      buttonIcon = const ExcludeSemantics(
+        child: Icon(PhosphorIconsRegular.clock, size: 18),
+      );
       buttonLabel = 'Outlet Tutup (Buka $operatingHours)';
     } else if (hasUnavailableItems) {
-      buttonIcon = PhosphorIconsRegular.warningCircle;
+      buttonIcon = const ExcludeSemantics(
+        child: Icon(PhosphorIconsRegular.warningCircle, size: 18),
+      );
       buttonLabel = 'Ada Menu Habis di Keranjang';
     } else {
-      buttonIcon = PhosphorIconsBold.shoppingBag;
+      buttonIcon = const ExcludeSemantics(
+        child: Icon(PhosphorIconsBold.shoppingBag, size: 18),
+      );
       buttonLabel = 'Buat Pesanan';
     }
 
@@ -1126,13 +1241,12 @@ class _CartCheckoutBar extends StatelessWidget {
                   const SizedBox(height: 10),
                   FilledButton.icon(
                     key: const Key('cart_checkout_button'),
-                    onPressed: canCheckout ? onCheckoutPressed : null,
+                    onPressed:
+                        (canCheckout && !isSubmitting) ? onCheckoutPressed : null,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(double.infinity, 52),
                     ),
-                    icon: ExcludeSemantics(
-                      child: Icon(buttonIcon, size: 18),
-                    ),
+                    icon: buttonIcon,
                     label: Text(buttonLabel),
                   ),
                 ],
