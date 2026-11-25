@@ -259,4 +259,71 @@ class BusinessRulesTest extends TestCase
         ])->assertStatus(422)
           ->assertJsonPath('error.code', 'OUTLET_CLOSED');
     }
+
+    public function test_katalog_outlet_hanya_berisi_menu_milik_outlet_tersebut(): void
+    {
+        // outlet2 hanya ter-link dengan menu2 -> katalog tidak boleh ikut menampilkan menu1
+        $response = $this->getJson("/api/v1/outlets/{$this->outlet2->id}/menus")
+            ->assertStatus(200);
+
+        $codes = collect($response->json('data.menus'))->pluck('code')->all();
+        $this->assertEquals(['MN-02'], $codes);
+
+        // outlet1 ter-link dengan menu1 (tersedia) dan menu2 (habis) -> keduanya tampil, menu2 ditandai habis
+        $response = $this->getJson("/api/v1/outlets/{$this->outlet1->id}/menus")
+            ->assertStatus(200);
+
+        $codes = collect($response->json('data.menus'))->pluck('code')->all();
+        $this->assertEqualsCanonicalizing(['MN-01', 'MN-02'], $codes);
+
+        $menu2 = collect($response->json('data.menus'))->firstWhere('code', 'MN-02');
+        $this->assertFalse($menu2['is_available']);
+    }
+
+    public function test_toggle_stok_menu_yang_tidak_terdaftar_ditolak_dan_update_mencatat_updated_by(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        // menu1 tidak ter-link ke outlet2 -> toggle wajib 404, tidak membuat baris pivot
+        $this->patchJson("/api/v1/admin/outlets/{$this->outlet2->id}/menus/{$this->menu1->id}/availability", [
+            'is_available' => true,
+        ])->assertStatus(404)
+          ->assertJsonPath('error.code', 'RESOURCE_NOT_FOUND');
+
+        $this->assertDatabaseMissing('outlet_menus', [
+            'outlet_id' => $this->outlet2->id,
+            'menu_id' => $this->menu1->id,
+        ]);
+
+        // menu2 ter-link ke outlet1 dengan is_available=false -> toggle ke true, updated_by tercatat
+        $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/menus/{$this->menu2->id}/availability", [
+            'is_available' => true,
+        ])->assertStatus(200)
+          ->assertJsonPath('data.is_available', true);
+
+        $this->assertDatabaseHas('outlet_menus', [
+            'outlet_id' => $this->outlet1->id,
+            'menu_id' => $this->menu2->id,
+            'is_available' => true,
+            'updated_by' => $this->admin->id,
+        ]);
+    }
+
+    public function test_code_menu_soft_deleted_tidak_bisa_dipakai_ulang_tanpa_error_500(): void
+    {
+        Sanctum::actingAs($this->admin);
+
+        // Soft delete menu2
+        $this->deleteJson("/api/v1/admin/menus/{$this->menu2->id}")->assertStatus(200);
+
+        // Membuat menu baru memakai code milik menu soft-deleted -> ditolak validasi (422 bersih),
+        // bukan crash 500 dari unique constraint database.
+        $this->postJson('/api/v1/admin/menus', [
+            'category_id' => $this->category->id,
+            'code' => 'MN-02',
+            'name' => 'Espresso Baru',
+            'base_price' => 20000,
+        ])->assertStatus(422)
+          ->assertJsonPath('error.code', 'VALIDATION_ERROR');
+    }
 }
