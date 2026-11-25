@@ -101,7 +101,7 @@ const AppSidebar = ({ open, onClose }) => {
         <button
           type="button"
           onClick={handleLogout}
-          className="btn btn-secondary btn-sm w-full"
+          className="btn btn-error btn-sm w-full"
         >
           <LogOut aria-hidden="true" size={16} />
           Keluar

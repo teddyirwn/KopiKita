@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Coffee, Pencil, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
+import MenuDeleteDialog from "../components/menu/MenuDeleteDialog";
 import MenuFormDialog from "../components/menu/MenuFormDialog";
 import { nextCode, filterMenus } from "../store/menuSelectors";
 import { useMenuStore } from "../store/menuStore";
@@ -33,6 +34,8 @@ const MenuMasterPage = () => {
 
   // null = dialog tertutup; { menu: null } = tambah; { menu } = edit.
   const [editing, setEditing] = useState(null);
+  // null = dialog konfirmasi hapus tertutup; { menu } = menu yang akan dihapus.
+  const [deleting, setDeleting] = useState(null);
   const [categoryId, setCategoryId] = useState(null);
 
   const filtered = filterMenus(menus, { query: "", categoryId });
@@ -54,20 +57,15 @@ const MenuMasterPage = () => {
     }
   };
 
-  const handleDelete = async (menu) => {
-    // shortcut: window.confirm cukup untuk 1 aksi destruktif; ganti dialog saat butuh input alasan.
-    if (
-      !window.confirm(
-        `Hapus "${menu.name}" dari katalog? Pesanan lama tetap tersimpan dengan harga snapshot.`,
-      )
-    )
-      return;
-
+  const handleDelete = async () => {
+    const menu = deleting.menu;
     try {
       await removeMenu(menu.id);
       toast.success(`${menu.name} dihapus dari katalog.`);
+      setDeleting(null);
     } catch (err) {
       toast.error(errorMessage(err, "Gagal menghapus menu."));
+      setDeleting(null);
     }
   };
 
@@ -197,7 +195,7 @@ const MenuMasterPage = () => {
                     <button
                       type="button"
                       className="btn btn-ghost btn-xs text-error"
-                      onClick={() => handleDelete(menu)}
+                      onClick={() => setDeleting({ menu })}
                       disabled={busy}
                       aria-label={`Hapus ${menu.name}`}
                     >
@@ -210,6 +208,14 @@ const MenuMasterPage = () => {
           </tbody>
         </table>
       </div>
+
+      <MenuDeleteDialog
+        open={deleting !== null}
+        menuName={deleting?.menu.name}
+        pending={deleting !== null && pendingMenuId === deleting.menu.id}
+        onClose={() => setDeleting(null)}
+        onConfirm={handleDelete}
+      />
 
       <MenuFormDialog
         open={editing !== null}

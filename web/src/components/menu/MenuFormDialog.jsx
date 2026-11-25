@@ -86,6 +86,10 @@ const MenuFormBody = ({
       className="modal"
       aria-labelledby="menu-form-title"
       onClose={onClose}
+      onClick={(event) => {
+        // Klik area gelap di luar modal-box (target = dialog) menutup dialog.
+        if (event.target === event.currentTarget && !pending) onClose();
+      }}
     >
       <div className="modal-box max-w-xl">
         <h2 id="menu-form-title" className="font-display text-xl font-semibold">
@@ -112,7 +116,10 @@ const MenuFormBody = ({
                 maxLength={30}
                 value={form.code}
                 onChange={setField("code")}
-                className="input w-full font-mono"
+                readOnly={menu !== null} // kode terkunci saat edit: identitas menu, tak boleh berubah
+                className={`input w-full font-mono ${
+                  menu ? "cursor-default bg-base-200 text-base-content/60" : ""
+                }`}
                 placeholder="MN-13"
               />
             </label>
