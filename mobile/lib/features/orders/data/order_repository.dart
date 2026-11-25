@@ -8,6 +8,13 @@ class OrderRepository {
 
   final ApiClient _apiClient;
 
+  Future<ApiResponse<List<OrderModel>>> getOrders({
+    required String token,
+    String? scope,
+  }) {
+    return _apiClient.getOrders(token: token, scope: scope);
+  }
+
   Future<ApiResponse<OrderModel>> createOrder({
     required String token,
     required Map<String, dynamic> payload,

@@ -43,6 +43,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.catalogController.loadOutletsAndCategories();
+        widget.orderController.loadActiveOrders();
       }
     });
   }
@@ -69,6 +70,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
           catalogController: widget.catalogController,
           cartController: widget.cartController,
           orderController: widget.orderController,
+          openedFromHome: true,
           fallbackOutlet: widget.cartController.outlet ??
               widget.catalogController.selectedOutlet,
         ),
@@ -76,12 +78,14 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
     );
   }
 
-  void _openLatestOrderTicket(OrderModel order) {
+  void _openOrderTicket(OrderModel order) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
           order: order,
+          backButtonLabel: 'Kembali ke Beranda',
+          backButtonIcon: PhosphorIconsRegular.storefront,
         ),
       ),
     );
@@ -107,7 +111,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
         final outlets = widget.catalogController.outlets;
         final isLoading = widget.catalogController.isLoadingOutlets;
         final errorMessage = widget.catalogController.outletsError;
-        final latestOrder = widget.orderController.latestOrder;
+        final activeOrders = widget.orderController.activeOrders;
 
         return Scaffold(
           appBar: AppBar(
@@ -188,10 +192,14 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
             child: user == null
                 ? const SizedBox.shrink()
                 : RefreshIndicator(
-                    onRefresh: () =>
-                        widget.catalogController.loadOutletsAndCategories(
-                      forceRefresh: true,
-                    ),
+                    onRefresh: () => Future.wait<void>(<Future<void>>[
+                      widget.catalogController.loadOutletsAndCategories(
+                        forceRefresh: true,
+                      ),
+                      widget.orderController.loadActiveOrders(
+                        forceRefresh: true,
+                      ),
+                    ]),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
                         return SingleChildScrollView(
@@ -210,12 +218,15 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
                                     useMockApi:
                                         widget.authController.useMockApi,
                                   ),
-                                  if (latestOrder != null) ...<Widget>[
-                                    const SizedBox(height: 14),
-                                    _ActiveOrderShortcutCard(
-                                      order: latestOrder,
-                                      onTap: () =>
-                                          _openLatestOrderTicket(latestOrder),
+                                  if (activeOrders.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 16),
+                                    _ActiveOrdersSection(
+                                      orders: activeOrders,
+                                      isRefreshing: widget
+                                          .orderController.isLoadingActiveOrders,
+                                      onRefresh: () => widget.orderController
+                                          .loadActiveOrders(forceRefresh: true),
+                                      onOrderTap: _openOrderTicket,
                                     ),
                                   ],
                                   const SizedBox(height: 20),
@@ -335,13 +346,95 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
   }
 }
 
+class _ActiveOrdersSection extends StatelessWidget {
+  const _ActiveOrdersSection({
+    required this.orders,
+    required this.isRefreshing,
+    required this.onRefresh,
+    required this.onOrderTap,
+  });
+
+  final List<OrderModel> orders;
+  final bool isRefreshing;
+  final VoidCallback onRefresh;
+  final ValueChanged<OrderModel> onOrderTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final statusColors = theme.extension<KopiKitaStatusColors>()!;
+
+    return Column(
+      key: const Key('active_orders_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                'Pesanan Aktif',
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            Container(
+              key: const Key('active_orders_count_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusColors.menunggu.background,
+                borderRadius: BorderRadius.circular(9999),
+                border: Border.all(color: statusColors.menunggu.border),
+              ),
+              child: Text(
+                '${orders.length} Aktif',
+                style: KopiKitaTypography.tabular(
+                  theme.textTheme.bodySmall,
+                ).copyWith(
+                  color: statusColors.menunggu.foreground,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton(
+              key: const Key('refresh_active_orders_button'),
+              tooltip: 'Segarkan pesanan aktif',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: isRefreshing ? null : onRefresh,
+              icon: isRefreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(PhosphorIconsRegular.arrowClockwise, size: 20),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        for (int i = 0; i < orders.length; i++) ...<Widget>[
+          _ActiveOrderShortcutCard(
+            order: orders[i],
+            inkWellKey: i == 0
+                ? const Key('active_order_shortcut_card')
+                : Key('active_order_tap_${orders[i].id}'),
+            onTap: () => onOrderTap(orders[i]),
+          ),
+          if (i < orders.length - 1) const SizedBox(height: 10),
+        ],
+      ],
+    );
+  }
+}
+
 class _ActiveOrderShortcutCard extends StatelessWidget {
   const _ActiveOrderShortcutCard({
     required this.order,
+    required this.inkWellKey,
     required this.onTap,
   });
 
   final OrderModel order;
+  final Key inkWellKey;
   final VoidCallback onTap;
 
   @override
@@ -354,9 +447,10 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
       label:
           'Buka tiket pesanan ${order.pickupCode}, status ${order.status.label}',
       child: Card(
+        key: Key('active_order_card_${order.id}'),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          key: const Key('active_order_shortcut_card'),
+          key: inkWellKey,
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
@@ -389,9 +483,10 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
                           children: <Widget>[
                             Expanded(
                               child: Text(
-                                'Pesanan Aktif Terakhir',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontWeight: FontWeight.w700,
+                                order.pickupCode,
+                                style: KopiKitaTypography.pickupCode(
+                                  fontSize: 18,
+                                  color: colorScheme.onSurface,
                                 ),
                               ),
                             ),
@@ -400,25 +495,13 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 4),
-                        Row(
-                          children: <Widget>[
-                            Text(
-                              order.pickupCode,
-                              style: KopiKitaTypography.pickupCode(
-                                fontSize: 18,
-                                color: colorScheme.onSurface,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '• ${order.outlet.name}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall,
-                              ),
-                            ),
-                          ],
+                        Text(
+                          order.outlet.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -428,6 +511,13 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
                           ).copyWith(
                             color: colorScheme.onSurface,
                             fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          order.formattedCreatedAtWib,
+                          style: KopiKitaTypography.tabular(
+                            theme.textTheme.bodySmall,
                           ),
                         ),
                       ],

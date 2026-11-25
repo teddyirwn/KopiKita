@@ -18,6 +18,8 @@ class OrderTicketScreen extends StatelessWidget {
     this.showOrderCreatedBanner = false,
     this.onCancelPressed,
     this.onBackToCatalog,
+    this.backButtonLabel = 'Kembali ke Katalog',
+    this.backButtonIcon = PhosphorIconsRegular.coffee,
   });
 
   final AuthController authController;
@@ -25,6 +27,8 @@ class OrderTicketScreen extends StatelessWidget {
   final bool showOrderCreatedBanner;
   final VoidCallback? onCancelPressed;
   final VoidCallback? onBackToCatalog;
+  final String backButtonLabel;
+  final IconData backButtonIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -110,10 +114,10 @@ class OrderTicketScreen extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           minimumSize: const Size(double.infinity, 48),
                         ),
-                        icon: const ExcludeSemantics(
-                          child: Icon(PhosphorIconsRegular.coffee, size: 18),
+                        icon: ExcludeSemantics(
+                          child: Icon(backButtonIcon, size: 18),
                         ),
-                        label: const Text('Kembali ke Katalog'),
+                        label: Text(backButtonLabel),
                       ),
                     ],
                   ),

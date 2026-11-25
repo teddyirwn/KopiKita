@@ -3,13 +3,15 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
-/// Five canonical order lifecycle statuses (`BR-01`, `BR-02`).
+/// Five canonical order lifecycle statuses (`BR-01`, `BR-02`), plus a safe
+/// [unknown] fallback so unexpected API values never expose cancel actions.
 enum OrderStatus {
   menunggu,
   diproses,
   siapDiambil,
   selesai,
-  dibatalkan;
+  dibatalkan,
+  unknown;
 
   String get apiValue {
     switch (this) {
@@ -23,6 +25,8 @@ enum OrderStatus {
         return 'SELESAI';
       case OrderStatus.dibatalkan:
         return 'DIBATALKAN';
+      case OrderStatus.unknown:
+        return 'UNKNOWN';
     }
   }
 
@@ -38,6 +42,8 @@ enum OrderStatus {
         return 'Selesai';
       case OrderStatus.dibatalkan:
         return 'Dibatalkan';
+      case OrderStatus.unknown:
+        return 'Status Tidak Dikenal';
     }
   }
 
@@ -63,6 +69,8 @@ enum OrderStatus {
         return PhosphorIconsRegular.sealCheck;
       case OrderStatus.dibatalkan:
         return PhosphorIconsRegular.xCircle;
+      case OrderStatus.unknown:
+        return PhosphorIconsRegular.question;
     }
   }
 
@@ -75,6 +83,7 @@ enum OrderStatus {
       case OrderStatus.siapDiambil:
         return colors.siapDiambil;
       case OrderStatus.selesai:
+      case OrderStatus.unknown:
         return colors.selesai;
       case OrderStatus.dibatalkan:
         return colors.dibatalkan;
@@ -83,6 +92,8 @@ enum OrderStatus {
 
   static OrderStatus fromApi(String? raw) {
     switch (raw?.trim().toUpperCase()) {
+      case 'MENUNGGU':
+        return OrderStatus.menunggu;
       case 'DIPROSES':
         return OrderStatus.diproses;
       case 'SIAP_DIAMBIL':
@@ -91,9 +102,8 @@ enum OrderStatus {
         return OrderStatus.selesai;
       case 'DIBATALKAN':
         return OrderStatus.dibatalkan;
-      case 'MENUNGGU':
       default:
-        return OrderStatus.menunggu;
+        return OrderStatus.unknown;
     }
   }
 }

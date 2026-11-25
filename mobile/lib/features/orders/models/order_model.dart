@@ -126,6 +126,36 @@ class OrderModel {
   int get totalQuantity =>
       items.fold<int>(0, (sum, item) => sum + item.quantity);
 
+  OrderModel copyWith({
+    int? id,
+    int? outletId,
+    OrderOutletSummary? outlet,
+    String? pickupCode,
+    String? pickupDate,
+    OrderStatus? status,
+    int? totalAmount,
+    String? customerNote,
+    String? cancelReason,
+    String? cancelledAt,
+    String? createdAt,
+    List<OrderItemModel>? items,
+  }) {
+    return OrderModel(
+      id: id ?? this.id,
+      outletId: outletId ?? this.outletId,
+      outlet: outlet ?? this.outlet,
+      pickupCode: pickupCode ?? this.pickupCode,
+      pickupDate: pickupDate ?? this.pickupDate,
+      status: status ?? this.status,
+      totalAmount: totalAmount ?? this.totalAmount,
+      customerNote: customerNote ?? this.customerNote,
+      cancelReason: cancelReason ?? this.cancelReason,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
+      createdAt: createdAt ?? this.createdAt,
+      items: items ?? this.items,
+    );
+  }
+
   static const List<String> _indonesianMonths = <String>[
     'Jan',
     'Feb',
