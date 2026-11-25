@@ -189,13 +189,31 @@ class BusinessRulesTest extends TestCase
         $this->postJson("/api/v1/orders/{$orderId}/cancel", [
             'cancel_reason' => 'Ingin membatalkan pesanan',
         ])->assertStatus(422)
-            ->assertJsonPath('error.code', 'ORDER_CANNOT_BE_CANCELLED');
+            ->assertJsonPath('error.code', 'ORDER_CANNOT_BE_CANCELLED')
+            ->assertJsonPath('error.details.current_status', Order::STATUS_DIPROSES)
+            ->assertJsonPath('error.details.allowed_status_for_cancel', Order::STATUS_MENUNGGU);
 
-        // Barista membatalkan saat DIPROSES dengan alasan wajib -> diizinkan
+        // Barista mencoba membatalkan saat DIPROSES -> wajib ditolak (BR-01)
         Sanctum::actingAs($this->barista1);
         $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/orders/{$orderId}/status", [
             'status' => Order::STATUS_DIBATALKAN,
             'cancel_reason' => 'Mesin espresso sedang maintenance',
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'ORDER_CANNOT_BE_CANCELLED')
+            ->assertJsonPath('error.details.current_status', Order::STATUS_DIPROSES)
+            ->assertJsonPath('error.details.allowed_status_for_cancel', Order::STATUS_MENUNGGU);
+
+        // Barista membatalkan pesanan yang masih MENUNGGU -> diizinkan
+        Sanctum::actingAs($this->customer);
+        $pendingOrderId = $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
+        ])->assertStatus(201)->json('data.id');
+
+        Sanctum::actingAs($this->barista1);
+        $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/orders/{$pendingOrderId}/status", [
+            'status' => Order::STATUS_DIBATALKAN,
+            'cancel_reason' => 'Stok susu habis',
         ])->assertStatus(200)->assertJsonPath('data.status', Order::STATUS_DIBATALKAN);
     }
 
