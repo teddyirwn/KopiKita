@@ -158,7 +158,7 @@ erDiagram
 | **Pesanan (Mobile)** | `GET` | `/api/v1/orders/{orderId}` | `customer` | Detail pesanan milik sendiri (item snapshot, pickup code, log status). |
 | **Pesanan (Mobile)** | `POST` | `/api/v1/orders/{orderId}/cancel` | `customer` | Membatalkan pesanan milik sendiri khusus jika status masih `MENUNGGU` (**BR-01**). |
 | **Operasional (Web)** | `GET` | `/api/v1/admin/outlets/{outletId}/orders` | `barista`, `admin` | Antrean FIFO per outlet beserta `customer` (`name`, `phone_number`) untuk kontak pembatalan (**BR-04**); filter `?status=`, `?pickup_code=`, `?date=today`. Barista dibatasi ke `outlet_id` miliknya. |
-| **Operasional (Web)** | `PATCH` | `/api/v1/admin/orders/{orderId}/status` | `barista`, `admin` | Mengubah status sesuai transisi sah (**BR-01, BR-02**) menggunakan `SELECT ... FOR UPDATE`. |
+| **Operasional (Web)** | `PATCH` | `/api/v1/admin/outlets/{outletId}/orders/{orderId}/status` | `barista`, `admin` | Mengubah status sesuai transisi sah (**BR-01, BR-02**) menggunakan `SELECT ... FOR UPDATE`; `DIBATALKAN` wajib menyertakan `cancel_reason` (min 5 karakter). |
 | **Operasional (Web)** | `PATCH` | `/api/v1/admin/outlets/{outletId}/menus/{menuId}/availability` | `barista`, `admin` | Toggle cepat status `is_available` (`true`/`false`) per outlet (**BR-04**). |
 | **Master Menu (Web)** | `POST` | `/api/v1/admin/menus` | `admin` | Menambah menu baru (termasuk detail gambar `image_url`) dan menginisialisasi `outlet_menus` di 3 outlet. |
 | **Master Menu (Web)** | `PUT` | `/api/v1/admin/menus/{menuId}` | `admin` | Mengubah detail/gambar (`image_url`)/harga menu tanpa mengubah pesanan lama (**BR-05**). |
@@ -321,7 +321,7 @@ erDiagram
 **Request:**
 ```json
 {
-  "reason": "Salah pilih outlet"
+  "cancel_reason": "Salah pilih outlet"
 }
 ```
 **Response `200 OK` (saat status masih `MENUNGGU`):**
@@ -384,7 +384,7 @@ erDiagram
 }
 ```
 
-#### 7. `PATCH /api/v1/admin/orders/104/status` (Ubah Status oleh Barista)
+#### 7. `PATCH /api/v1/admin/outlets/1/orders/104/status` (Ubah Status oleh Barista)
 **Request:**
 ```json
 {
@@ -395,14 +395,8 @@ erDiagram
 ```json
 {
   "success": true,
-  "message": "Status pesanan diperbarui ke DIPROSES",
-  "meta": { "server_time": "2026-11-23T08:07:01+07:00" },
-  "data": {
-    "id": 104,
-    "pickup_code": "K7P9M2",
-    "previous_status": "MENUNGGU",
-    "status": "DIPROSES"
-  }
+  "message": "Status pesanan berhasil diperbarui",
+  "data": { "...objek OrderResource..." }
 }
 ```
 **Response Error `422 Unprocessable Entity` (contoh melompat `MENUNGGU` → `SELESAI`):**
@@ -679,7 +673,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - **Label:** `API` · **Assignee:** `@teddyirwn` · **Dependensi:** `API-05`
 - **Kriteria Selesai:**
   - [ ] `GET /api/v1/admin/outlets/{outletId}/orders` mengembalikan daftar terurut FIFO (`created_at ASC` untuk `MENUNGGU`), mendukung filter `status`, `pickup_code`, dan `date=today`, serta menyertakan `customer.name` dan `customer.phone_number`.
-  - [ ] `PATCH /api/v1/admin/orders/{id}/status` memakai `lockForUpdate()`, hanya mengizinkan transisi sah sesuai matriks 5×5 (**BR-01, BR-02**), dan mencatat setiap transisi ke `order_status_logs`.
+  - [ ] `PATCH /api/v1/admin/outlets/{outletId}/orders/{id}/status` memakai `lockForUpdate()`, hanya mengizinkan transisi sah sesuai matriks 5×5 (**BR-01, BR-02**), wajib `cancel_reason` (min 5 karakter) saat `DIBATALKAN`, dan mencatat setiap transisi ke `order_status_logs`.
   - [ ] Seluruh 14 skenario uji QA pada `PRD.md` Bagian 10 (`QA-01` s.d. `QA-14`, termasuk batas jam `06:59:59`/`07:00:00`/`17:00:00`/`17:00:01` dan race condition) lulus 100% di PHPUnit/Pest.
 
 #### 7. `[FE-01]` Setup Proyek React, Token CSS & Autentikasi Staf

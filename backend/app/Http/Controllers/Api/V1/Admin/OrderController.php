@@ -10,6 +10,7 @@ use App\Services\OrderService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class OrderController extends Controller
 {
@@ -29,6 +30,10 @@ class OrderController extends Controller
 
         $orders = Order::with(['customer', 'items'])
             ->queueForOutlet($outletId, $statuses)
+            ->when(
+                $request->query('date') === 'today',
+                fn ($query) => $query->whereDate('pickup_date', Carbon::today('Asia/Jakarta'))
+            )
             ->get();
 
         return $this->successResponse(

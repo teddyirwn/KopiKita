@@ -42,13 +42,13 @@ const OrderCard = ({ order }) => {
   const action = NEXT_ACTION[order.status];
   const pending = pendingOrderId === order.id;
 
-  const run = async (status) => {
-    const result = await setOrderStatus(order.id, status);
+  const run = async (status, cancelReason) => {
+    const result = await setOrderStatus(order.id, status, cancelReason);
     toast[result.ok ? "success" : "error"](result.message);
   };
 
-  const handleCancel = async () => {
-    await run("DIBATALKAN");
+  const handleCancel = async (reason) => {
+    await run("DIBATALKAN", reason);
     setConfirmCancel(false);
   };
 

@@ -299,12 +299,17 @@ paths:
           schema: { type: integer }
         - $ref: '#/components/parameters/MockScenarioHeader'
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [cancel_reason]
               properties:
-                reason: { type: string }
+                cancel_reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 255
       responses:
         '200': { description: Pesanan dibatalkan }
         '422': { description: ORDER_CANNOT_BE_CANCELLED }
@@ -329,10 +334,14 @@ paths:
       responses:
         '200': { description: Daftar antrean pesanan outlet }
 
-  /admin/orders/{orderId}/status:
+  /admin/outlets/{outletId}/orders/{orderId}/status:
     patch:
       summary: Ubah status pesanan berurutan (BR-01, BR-02)
       parameters:
+        - name: outletId
+          in: path
+          required: true
+          schema: { type: integer }
         - name: orderId
           in: path
           required: true
@@ -349,9 +358,14 @@ paths:
                 status:
                   type: string
                   enum: [DIPROSES, SIAP_DIAMBIL, SELESAI, DIBATALKAN]
+                cancel_reason:
+                  type: string
+                  minLength: 5
+                  maxLength: 255
+                  description: Wajib diisi jika status = DIBATALKAN.
       responses:
         '200': { description: Status pesanan diperbarui }
-        '422': { description: INVALID_STATUS_TRANSITION }
+        '422': { description: VALIDATION_ERROR atau INVALID_STATUS_TRANSITION }
 
   /admin/outlets/{outletId}/menus/{menuId}/availability:
     patch:

@@ -1,15 +1,21 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
-// FR-W03 / BR-01: konfirmasi sebelum barista membatalkan pesanan MENUNGGU.
+// FR-W03 / BR-01: konfirmasi + alasan sebelum barista membatalkan pesanan MENUNGGU.
 const CancelOrderDialog = ({ open, pickupCode, pending, onClose, onConfirm }) => {
   const dialogRef = useRef(null);
+  const [reason, setReason] = useState("");
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
+    if (open && !dialog.open) {
+      setReason("");
+      dialog.showModal();
+    }
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  const valid = reason.trim().length >= 5;
 
   return (
     <dialog
@@ -30,6 +36,20 @@ const CancelOrderDialog = ({ open, pickupCode, pending, onClose, onConfirm }) =>
           <span className="font-mono font-bold">{pickupCode}</span> akan
           berstatus <strong>Dibatalkan</strong> dan tidak bisa dikembalikan.
         </p>
+        <label className="mt-4 flex flex-col gap-1 text-sm">
+          <span className="font-semibold">Alasan pembatalan</span>
+          <textarea
+            className="textarea textarea-bordered w-full"
+            rows={3}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Mis. stok habis / pelanggan salah pilih outlet"
+            maxLength={255}
+            disabled={pending}
+            autoFocus
+          />
+          <span className="text-xs text-base-content/60">Minimal 5 karakter.</span>
+        </label>
         <div className="modal-action">
           <button
             type="button"
@@ -42,8 +62,8 @@ const CancelOrderDialog = ({ open, pickupCode, pending, onClose, onConfirm }) =>
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={onConfirm}
-            disabled={pending}
+            onClick={() => onConfirm(reason.trim())}
+            disabled={pending || !valid}
             aria-busy={pending}
           >
             {pending ? "Membatalkan…" : "Ya, Batalkan"}
