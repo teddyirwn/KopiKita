@@ -249,7 +249,11 @@ class OrderService
                 throw new DomainException(
                     'ORDER_CANNOT_BE_CANCELLED',
                     "Pesanan tidak dapat dibatalkan karena status saat ini sudah '{$order->status}'.",
-                    422
+                    422,
+                    [
+                        'current_status' => $order->status,
+                        'allowed_status_for_cancel' => Order::STATUS_MENUNGGU,
+                    ]
                 );
             }
 
@@ -292,9 +296,26 @@ class OrderService
 
             $currentStatus = $order->status;
 
+            // BR-01: pembatalan hanya boleh dari status MENUNGGU. Upaya membatalkan
+            // dari status DIPROSES/SIAP_DIAMBIL/SELESAI dibalas ORDER_CANNOT_BE_CANCELLED
+            // (bukan INVALID_STATUS_TRANSITION). DIBATALKAN->DIBATALKAN tetap INVALID_STATUS_TRANSITION.
+            if ($nextStatus === Order::STATUS_DIBATALKAN
+                && $currentStatus !== Order::STATUS_MENUNGGU
+                && $currentStatus !== Order::STATUS_DIBATALKAN) {
+                throw new DomainException(
+                    'ORDER_CANNOT_BE_CANCELLED',
+                    "Pesanan sudah {$currentStatus} dan tidak dapat dibatalkan.",
+                    422,
+                    [
+                        'current_status' => $currentStatus,
+                        'allowed_status_for_cancel' => Order::STATUS_MENUNGGU,
+                    ]
+                );
+            }
+
             $allowedTransitions = [
                 Order::STATUS_MENUNGGU => [Order::STATUS_DIPROSES, Order::STATUS_DIBATALKAN],
-                Order::STATUS_DIPROSES => [Order::STATUS_SIAP_DIAMBIL, Order::STATUS_DIBATALKAN],
+                Order::STATUS_DIPROSES => [Order::STATUS_SIAP_DIAMBIL],
                 Order::STATUS_SIAP_DIAMBIL => [Order::STATUS_SELESAI],
                 Order::STATUS_SELESAI => [],
                 Order::STATUS_DIBATALKAN => [],
