@@ -18,8 +18,10 @@ class StoreOrderRequest extends FormRequest
             'pickup_date' => ['nullable', 'date'],
             'customer_note' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.menu_id' => ['required', 'integer', 'distinct'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:20'],
+            'items.*.menu_id' => ['required', 'integer'],
+            // Batas 1-5 porsi per menu (BR-03) ditegakkan di OrderService setelah
+            // agregasi duplikat, mengembalikan kode error MAX_QUANTITY_EXCEEDED sesuai kontrak.
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:50'],
         ];
     }
 
@@ -28,8 +30,6 @@ class StoreOrderRequest extends FormRequest
         return [
             'items.required' => 'Keranjang pesanan tidak boleh kosong.',
             'items.min' => 'Minimal harus memesan 1 item menu.',
-            'items.*.distinct' => 'Menu yang sama tidak boleh duplikat dalam daftar item.',
-            
         ];
     }
 }
