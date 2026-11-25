@@ -15,10 +15,7 @@ import 'api_exception.dart';
 import 'api_response.dart';
 
 class AuthSessionData {
-  const AuthSessionData({
-    required this.token,
-    required this.user,
-  });
+  const AuthSessionData({required this.token, required this.user});
 
   factory AuthSessionData.fromJson(Map<String, dynamic> json) {
     final userJson = json['user'];
@@ -40,10 +37,7 @@ class AuthSessionData {
 }
 
 class _MockUserRecord {
-  const _MockUserRecord({
-    required this.user,
-    required this.password,
-  });
+  const _MockUserRecord({required this.user, required this.password});
 
   final UserModel user;
   final String password;
@@ -77,14 +71,14 @@ class ApiClient {
     DateTime Function()? nowProvider,
     Map<int, bool>? mockOutletOpenOverrides,
     Set<String>? mockUnavailableKeys,
-  })  : _httpClient = httpClient ?? http.Client(),
-        _nowProvider = nowProvider ?? DateTime.now,
-        _mockOutletOpenOverrides = Map<int, bool>.from(
-          mockOutletOpenOverrides ?? const <int, bool>{},
-        ),
-        _mockUnavailableKeys = Set<String>.from(
-          mockUnavailableKeys ?? const <String>{'1_10', '2_7'},
-        );
+  }) : _httpClient = httpClient ?? http.Client(),
+       _nowProvider = nowProvider ?? DateTime.now,
+       _mockOutletOpenOverrides = Map<int, bool>.from(
+         mockOutletOpenOverrides ?? const <int, bool>{},
+       ),
+       _mockUnavailableKeys = Set<String>.from(
+         mockUnavailableKeys ?? const <String>{'1_10', '2_7'},
+       );
 
   static const String _pickupCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
@@ -410,10 +404,7 @@ class ApiClient {
     final json = await _sendJson(
       method: 'POST',
       path: '/auth/login',
-      body: <String, dynamic>{
-        'email': email.trim(),
-        'password': password,
-      },
+      body: <String, dynamic>{'email': email.trim(), 'password': password},
     );
 
     final response = ApiResponse.fromEnvelope<AuthSessionData>(
@@ -458,11 +449,7 @@ class ApiClient {
       return _mockGetMe(token);
     }
 
-    final json = await _sendJson(
-      method: 'GET',
-      path: '/auth/me',
-      token: token,
-    );
+    final json = await _sendJson(method: 'GET', path: '/auth/me', token: token);
 
     final response = ApiResponse.fromEnvelope<UserModel>(
       json,
@@ -486,11 +473,7 @@ class ApiClient {
       return _mockGetOutlets(token);
     }
 
-    final json = await _sendJson(
-      method: 'GET',
-      path: '/outlets',
-      token: token,
-    );
+    final json = await _sendJson(method: 'GET', path: '/outlets', token: token);
 
     return ApiResponse.fromEnvelope<List<OutletModel>>(json, (data) {
       if (data is! List<dynamic>) {
@@ -650,6 +633,75 @@ class ApiClient {
       return OrderModel.fromJson(data);
     });
   }
+
+  Future<ApiResponse<OrderModel>> getOrderDetail({
+    required String token,
+    required int orderId,
+  }) async {
+    if (config.useMockApi) {
+      return _mockGetOrderDetail(token: token, orderId: orderId);
+    }
+
+    final json = await _sendJson(
+      method: 'GET',
+      path: '/orders/$orderId',
+      token: token,
+    );
+
+    return ApiResponse.fromEnvelope<OrderModel>(json, (data) {
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format detail pesanan tidak valid pada respons server.',
+        );
+      }
+      return OrderModel.fromJson(data);
+    });
+  }
+
+  Future<ApiResponse<OrderModel>> cancelOrder({
+    required String token,
+    required int orderId,
+    required String cancelReason,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockCancelOrder(
+        token: token,
+        orderId: orderId,
+        cancelReason: cancelReason,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendJson(
+      method: 'POST',
+      path: '/orders/$orderId/cancel',
+      token: token,
+      body: <String, dynamic>{
+        'cancel_reason': cancelReason.trim(),
+      },
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<OrderModel>(json, (data) {
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format respons pembatalan pesanan tidak valid.',
+        );
+      }
+      return OrderModel.fromJson(data);
+    });
+  }
+
+  
+
 
   Future<Map<String, dynamic>> _sendJson({
     required String method,
@@ -899,8 +951,9 @@ class ApiClient {
   }) async {
     _requireMockCustomerUser(token);
 
-    final baseOutlet =
-        _mockOutlets.where((outlet) => outlet.id == outletId).firstOrNull;
+    final baseOutlet = _mockOutlets
+        .where((outlet) => outlet.id == outletId)
+        .firstOrNull;
     if (baseOutlet == null) {
       throw const ApiException(
         statusCode: 404,
@@ -957,8 +1010,9 @@ class ApiClient {
       // Allow persisted mock tokens after hot restart when matching seeded pattern.
       if (token.contains('kopikita_mock_token_')) {
         final idPart = int.tryParse(token.split('kopikita_mock_token_').last);
-        final fallbackUser =
-            _mockUsers.where((record) => record.user.id == idPart).firstOrNull;
+        final fallbackUser = _mockUsers
+            .where((record) => record.user.id == idPart)
+            .firstOrNull;
         if (fallbackUser != null && fallbackUser.user.isCustomer) {
           _mockTokens[token] = fallbackUser.user.id;
           return fallbackUser.user;
@@ -971,9 +1025,7 @@ class ApiClient {
       );
     }
 
-    return _mockUsers
-        .firstWhere((record) => record.user.id == userId)
-        .user;
+    return _mockUsers.firstWhere((record) => record.user.id == userId).user;
   }
 
   Future<ApiResponse<List<OrderModel>>> _mockGetOrders({
@@ -982,15 +1034,17 @@ class ApiClient {
   }) async {
     _requireMockCustomerUser(token);
     final normalizedScope = scope?.trim().toLowerCase();
-    final filtered = _mockOrders.where((order) {
-      if (normalizedScope == 'active') {
-        return order.status.isActive;
-      }
-      if (normalizedScope == 'history') {
-        return order.status.isTerminal;
-      }
-      return true;
-    }).toList(growable: false);
+    final filtered = _mockOrders
+        .where((order) {
+          if (normalizedScope == 'active') {
+            return order.status.isActive;
+          }
+          if (normalizedScope == 'history') {
+            return order.status.isTerminal;
+          }
+          return true;
+        })
+        .toList(growable: false);
 
     return ApiResponse<List<OrderModel>>(
       success: true,
@@ -1007,8 +1061,9 @@ class ApiClient {
   }) async {
     _requireMockCustomerUser(token);
 
-    final effectiveScenario =
-        (mockScenarioOverride ?? config.mockScenario)?.trim().toUpperCase();
+    final effectiveScenario = (mockScenarioOverride ?? config.mockScenario)
+        ?.trim()
+        .toUpperCase();
     final rawItems = payload['items'];
     final itemList = rawItems is List<dynamic> ? rawItems : const <dynamic>[];
 
@@ -1027,7 +1082,8 @@ class ApiClient {
     }
 
     if (effectiveScenario == 'MENU_UNAVAILABLE') {
-      final firstMenuId = itemList
+      final firstMenuId =
+          itemList
               .whereType<Map<String, dynamic>>()
               .map((entry) => (entry['menu_id'] as num?)?.toInt())
               .whereType<int>()
@@ -1052,7 +1108,8 @@ class ApiClient {
     }
 
     if (effectiveScenario == 'MAX_QUANTITY_EXCEEDED') {
-      final firstMenuId = itemList
+      final firstMenuId =
+          itemList
               .whereType<Map<String, dynamic>>()
               .map((entry) => (entry['menu_id'] as num?)?.toInt())
               .whereType<int>()
@@ -1074,8 +1131,9 @@ class ApiClient {
       );
     }
 
-    final activeOrderCount =
-        _mockOrders.where((order) => order.status.isActive).length;
+    final activeOrderCount = _mockOrders
+        .where((order) => order.status.isActive)
+        .length;
     if (activeOrderCount >= 3) {
       throw const ApiException(
         statusCode: 422,
@@ -1097,8 +1155,9 @@ class ApiClient {
       );
     }
 
-    final baseOutlet =
-        _mockOutlets.where((outlet) => outlet.id == rawOutletId).firstOrNull;
+    final baseOutlet = _mockOutlets
+        .where((outlet) => outlet.id == rawOutletId)
+        .firstOrNull;
     if (baseOutlet == null) {
       throw const ApiException(
         statusCode: 404,
@@ -1246,6 +1305,111 @@ class ApiClient {
       data: order,
     );
   }
+
+  Future<ApiResponse<OrderModel>> _mockGetOrderDetail({
+    required String token,
+    required int orderId,
+  }) async {
+    _requireMockCustomerUser(token);
+    final match =
+      _mockOrders.where((order) => order.id == orderId).firstOrNull;
+    if (match == null) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Pesanan tidak ditemukan',
+      );
+    }
+
+    return ApiResponse<OrderModel>(
+      success: true,
+      message: 'Detail pesanan berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: match,
+    );
+  }
+
+  Future<ApiResponse<OrderModel>> _mockCancelOrder({
+    required String token,
+    required int orderId,
+    required String cancelReason,
+    String? mockScenarioOverride,
+  }) async {
+    _requireMockCustomerUser(token);
+
+    final effectiveScenario =
+        (mockScenarioOverride ?? config.mockScenario)?.trim().toUpperCase();
+    if (effectiveScenario == 'ORDER_CANNOT_BE_CANCELLED') {
+      final idx = _mockOrders.indexWhere((order) => order.id == orderId);
+      if (idx != -1 && _mockOrders[idx].status == OrderStatus.menunggu) {
+        _mockOrders[idx] = _mockOrders[idx].copyWith(
+          status: OrderStatus.diproses,
+        );
+      }
+      throw const ApiException(
+        statusCode: 422,
+        code: 'ORDER_CANNOT_BE_CANCELLED',
+        message: 'Pesanan sudah DIPROSES oleh barista dan tidak dapat dibatalkan.',
+        details: <String, dynamic>{
+          'current_status': 'DIPROSES',
+          'allowed_status_for_cancel': 'MENUNGGU',
+        },
+      );
+    }
+
+    final index = _mockOrders.indexWhere((order) => order.id == orderId);
+    if (index == -1) {
+      throw const ApiException(
+        statusCode: 404,
+        code: 'RESOURCE_NOT_FOUND',
+        message: 'Pesanan tidak ditemukan.',
+      );
+    }
+
+    final trimmedReason = cancelReason.trim();
+    if (trimmedReason.length < 5 || trimmedReason.length > 255) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Alasan pembatalan wajib diisi minimal 5 karakter (maks. 255).',
+        details: <String, dynamic>{
+          'cancel_reason': <String>[
+            'Alasan pembatalan wajib diisi minimal 5 karakter.',
+          ],
+        },
+      );
+    }
+
+    final existing = _mockOrders[index];
+    if (existing.status != OrderStatus.menunggu) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'ORDER_CANNOT_BE_CANCELLED',
+        message:
+            "Pesanan tidak dapat dibatalkan karena status saat ini sudah '${existing.status.apiValue}'.",
+        details: <String, dynamic>{
+          'current_status': existing.status.apiValue,
+          'allowed_status_for_cancel': 'MENUNGGU',
+        },
+      );
+    }
+
+    final cancelledAt = _currentWibIso();
+    final updated = existing.copyWith(
+      status: OrderStatus.dibatalkan,
+      cancelReason: trimmedReason,
+      cancelledAt: cancelledAt,
+    );
+    _mockOrders[index] = updated;
+
+    return ApiResponse<OrderModel>(
+      success: true,
+      message: 'Pesanan berhasil dibatalkan',
+      rawServerTime: cancelledAt,
+      data: updated,
+    );
+  }
+  
 
   String _generateUniqueMockPickupCode(String pickupDate) {
     final usedToday = _mockOrders
