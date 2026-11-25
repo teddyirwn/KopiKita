@@ -26,13 +26,18 @@ class MenuController extends Controller
             return $this->errorResponse('RESOURCE_NOT_FOUND', 'Outlet atau menu tidak ditemukan.', 404);
         }
 
-        $outletMenu = OutletMenu::updateOrCreate(
-            ['outlet_id' => $outlet->id, 'menu_id' => $menu->id],
-            [
-                'is_available' => $request->boolean('is_available'),
-                'updated_by' => $request->user()->id,
-            ]
-        );
+        $outletMenu = OutletMenu::where('outlet_id', $outlet->id)
+            ->where('menu_id', $menu->id)
+            ->first();
+
+        if (!$outletMenu) {
+            return $this->errorResponse('RESOURCE_NOT_FOUND', 'Menu tidak terdaftar di outlet ini.', 404);
+        }
+
+        $outletMenu->update([
+            'is_available' => $request->boolean('is_available'),
+            'updated_by' => $request->user()->id,
+        ]);
 
         return $this->successResponse([
             'outlet_id' => $outlet->id,
