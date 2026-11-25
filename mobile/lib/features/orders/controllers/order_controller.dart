@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_exception.dart';
@@ -42,9 +44,11 @@ class OrderController extends ChangeNotifier {
 
   bool _isSubmitting = false;
   bool _isLoadingActiveOrders = false;
+  bool _isFetchingActiveOrders = false;
   bool _hasLoadedActiveOrders = false;
   String? _activeOrdersError;
   bool _isLoadingHistoryOrders = false;
+  bool _isFetchingHistoryOrders = false;
   bool _hasLoadedHistoryOrders = false;
   String? _historyOrdersError;
   int? _cancellingOrderId;
@@ -55,6 +59,7 @@ class OrderController extends ChangeNotifier {
   final List<OrderModel> _sessionOrders = <OrderModel>[];
   int _activeOrdersRequestSeq = 0;
   int _historyOrdersRequestSeq = 0;
+  final Map<int, int> _detailRequestSeq = <int, int>{};
   bool _isDisposed = false;
 
   bool get isSubmitting => _isSubmitting;
@@ -94,12 +99,18 @@ class OrderController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> loadActiveOrders({bool forceRefresh = false}) async {
+  Future<void> loadActiveOrders({
+    bool forceRefresh = false,
+    bool silent = false,
+  }) async {
     if (_isDisposed) {
       return;
     }
+    if (silent && _isFetchingActiveOrders) {
+      return;
+    }
     if (!forceRefresh &&
-        (_isLoadingActiveOrders ||
+        (_isFetchingActiveOrders ||
             (_hasLoadedActiveOrders && _activeOrdersError == null))) {
       return;
     }
@@ -110,9 +121,16 @@ class OrderController extends ChangeNotifier {
     }
 
     final requestSeq = ++_activeOrdersRequestSeq;
-    _isLoadingActiveOrders = true;
-    _activeOrdersError = null;
-    _safeNotify();
+    final previousActiveIds = _activeOrders.map((order) => order.id).toSet();
+    _isFetchingActiveOrders = true;
+    if (!silent) {
+      _isLoadingActiveOrders = true;
+      _activeOrdersError = null;
+      _safeNotify();
+    }
+
+    var shouldNotify = !silent;
+    var hadOrderLeaveActive = false;
 
     try {
       final response = await _repository.getOrders(
@@ -127,25 +145,44 @@ class OrderController extends ChangeNotifier {
 
       final dedupedActive = <int, OrderModel>{};
       final byId = <int, OrderModel>{};
-      for (final order in response.data) {
-        byId[order.id] = order;
-        if (order.status.isActive) {
-          dedupedActive[order.id] = order;
+      for (final incoming in response.data) {
+        final existing = findOrderById(incoming.id);
+        final resolved = (existing != null && _wouldRegressStatus(existing, incoming))
+            ? existing
+            : incoming;
+        byId[resolved.id] = resolved;
+        if (resolved.status.isActive) {
+          dedupedActive[resolved.id] = resolved;
         }
       }
 
       final sortedActive = dedupedActive.values.toList(growable: false)
         ..sort(_compareOrdersNewestFirst);
 
+      final newActiveIds = sortedActive.map((order) => order.id).toSet();
+      hadOrderLeaveActive =
+          previousActiveIds.any((id) => !newActiveIds.contains(id));
+
+      final hasChanged = !listEquals(_activeOrders, sortedActive) ||
+          _activeOrdersError != null ||
+          !_hasLoadedActiveOrders;
+      if (hasChanged) {
+        shouldNotify = true;
+      }
+
       _activeOrders
         ..clear()
         ..addAll(sortedActive);
       _hasLoadedActiveOrders = true;
+      _activeOrdersError = null;
 
       if (_latestOrder != null) {
         final refreshedLatest = byId[_latestOrder!.id];
-        if (refreshedLatest != null) {
+        if (refreshedLatest != null &&
+            refreshedLatest != _latestOrder &&
+            !_wouldRegressStatus(_latestOrder!, refreshedLatest)) {
           _latestOrder = refreshedLatest;
+          shouldNotify = true;
         }
       }
     } on ApiException catch (e) {
@@ -156,26 +193,45 @@ class OrderController extends ChangeNotifier {
         await _onUnauthorized(e.message);
         return;
       }
-      _activeOrdersError = e.message;
+      if (!silent || _activeOrders.isEmpty) {
+        _activeOrdersError = e.message;
+        shouldNotify = true;
+      }
     } catch (_) {
       if (requestSeq != _activeOrdersRequestSeq || _isDisposed) {
         return;
       }
-      _activeOrdersError = 'Gagal memuat daftar pesanan aktif.';
+      if (!silent || _activeOrders.isEmpty) {
+        _activeOrdersError = 'Gagal memuat daftar pesanan aktif.';
+        shouldNotify = true;
+      }
     } finally {
       if (requestSeq == _activeOrdersRequestSeq && !_isDisposed) {
+        _isFetchingActiveOrders = false;
         _isLoadingActiveOrders = false;
-        _safeNotify();
+        if (shouldNotify) {
+          _safeNotify();
+        }
       }
+    }
+
+    if (hadOrderLeaveActive && !_isDisposed) {
+      unawaited(loadHistoryOrders(forceRefresh: true, silent: true));
     }
   }
 
-  Future<void> loadHistoryOrders({bool forceRefresh = false}) async {
+  Future<void> loadHistoryOrders({
+    bool forceRefresh = false,
+    bool silent = false,
+  }) async {
     if (_isDisposed) {
       return;
     }
+    if (silent && _isFetchingHistoryOrders) {
+      return;
+    }
     if (!forceRefresh &&
-        (_isLoadingHistoryOrders ||
+        (_isFetchingHistoryOrders ||
             (_hasLoadedHistoryOrders && _historyOrdersError == null))) {
       return;
     }
@@ -186,9 +242,14 @@ class OrderController extends ChangeNotifier {
     }
 
     final requestSeq = ++_historyOrdersRequestSeq;
-    _isLoadingHistoryOrders = true;
-    _historyOrdersError = null;
-    _safeNotify();
+    _isFetchingHistoryOrders = true;
+    if (!silent) {
+      _isLoadingHistoryOrders = true;
+      _historyOrdersError = null;
+      _safeNotify();
+    }
+
+    var shouldNotify = !silent;
 
     try {
       final response = await _repository.getOrders(
@@ -211,10 +272,18 @@ class OrderController extends ChangeNotifier {
       final sortedHistory = dedupedHistory.values.toList(growable: false)
         ..sort(_compareOrdersNewestFirst);
 
+      final hasChanged = !listEquals(_historyOrders, sortedHistory) ||
+          _historyOrdersError != null ||
+          !_hasLoadedHistoryOrders;
+      if (hasChanged) {
+        shouldNotify = true;
+      }
+
       _historyOrders
         ..clear()
         ..addAll(sortedHistory);
       _hasLoadedHistoryOrders = true;
+      _historyOrdersError = null;
     } on ApiException catch (e) {
       if (requestSeq != _historyOrdersRequestSeq || _isDisposed) {
         return;
@@ -223,16 +292,25 @@ class OrderController extends ChangeNotifier {
         await _onUnauthorized(e.message);
         return;
       }
-      _historyOrdersError = e.message;
+      if (!silent || _historyOrders.isEmpty) {
+        _historyOrdersError = e.message;
+        shouldNotify = true;
+      }
     } catch (_) {
       if (requestSeq != _historyOrdersRequestSeq || _isDisposed) {
         return;
       }
-      _historyOrdersError = 'Gagal memuat riwayat pesanan.';
+      if (!silent || _historyOrders.isEmpty) {
+        _historyOrdersError = 'Gagal memuat riwayat pesanan.';
+        shouldNotify = true;
+      }
     } finally {
       if (requestSeq == _historyOrdersRequestSeq && !_isDisposed) {
+        _isFetchingHistoryOrders = false;
         _isLoadingHistoryOrders = false;
-        _safeNotify();
+        if (shouldNotify) {
+          _safeNotify();
+        }
       }
     }
   }
@@ -248,6 +326,9 @@ class OrderController extends ChangeNotifier {
       return null;
     }
 
+    final requestSeq = (_detailRequestSeq[orderId] ?? 0) + 1;
+    _detailRequestSeq[orderId] = requestSeq;
+
     try {
       final response = await _repository.getOrderDetail(
         token: token,
@@ -256,12 +337,18 @@ class OrderController extends ChangeNotifier {
       if (_isDisposed) {
         return null;
       }
+      if (_detailRequestSeq[orderId] != requestSeq) {
+        return findOrderById(orderId);
+      }
       _onServerTimeUpdated?.call(response.rawServerTime);
       upsertOrder(response.data);
-      return response.data;
+      return findOrderById(orderId) ?? response.data;
     } on ApiException catch (e) {
       if (_isDisposed) {
         return null;
+      }
+      if (_detailRequestSeq[orderId] != requestSeq) {
+        return findOrderById(orderId);
       }
       if (e.statusCode == 401) {
         await _onUnauthorized(e.message);
@@ -315,6 +402,7 @@ class OrderController extends ChangeNotifier {
         );
       }
 
+      _detailRequestSeq[orderId] = (_detailRequestSeq[orderId] ?? 0) + 1;
       _onServerTimeUpdated?.call(response.rawServerTime);
       final updated = response.data;
       upsertOrder(updated);
@@ -391,6 +479,16 @@ class OrderController extends ChangeNotifier {
   }
 
   void upsertOrder(OrderModel order) {
+    final existing = findOrderById(order.id);
+    if (existing != null) {
+      if (_wouldRegressStatus(existing, order)) {
+        return;
+      }
+      if (existing == order) {
+        return;
+      }
+    }
+
     _upsertOrderInList(_sessionOrders, order);
     if (_latestOrder == null || _latestOrder!.id == order.id) {
       _latestOrder = order;
@@ -524,11 +622,14 @@ class OrderController extends ChangeNotifier {
   void reset() {
     _activeOrdersRequestSeq++;
     _historyOrdersRequestSeq++;
+    _detailRequestSeq.clear();
     _isSubmitting = false;
     _isLoadingActiveOrders = false;
+    _isFetchingActiveOrders = false;
     _hasLoadedActiveOrders = false;
     _activeOrdersError = null;
     _isLoadingHistoryOrders = false;
+    _isFetchingHistoryOrders = false;
     _hasLoadedHistoryOrders = false;
     _historyOrdersError = null;
     _cancellingOrderId = null;
@@ -538,6 +639,34 @@ class OrderController extends ChangeNotifier {
     _historyOrders.clear();
     _sessionOrders.clear();
     _safeNotify();
+  }
+
+  static int _statusRank(OrderStatus status) {
+    switch (status) {
+      case OrderStatus.menunggu:
+        return 0;
+      case OrderStatus.diproses:
+        return 1;
+      case OrderStatus.siapDiambil:
+        return 2;
+      case OrderStatus.selesai:
+      case OrderStatus.dibatalkan:
+        return 3;
+      case OrderStatus.unknown:
+        return -1;
+    }
+  }
+
+  static bool _wouldRegressStatus(OrderModel existing, OrderModel incoming) {
+    final existingRank = _statusRank(existing.status);
+    final incomingRank = _statusRank(incoming.status);
+    if (incomingRank < existingRank) {
+      return true;
+    }
+    if (existing.status.isTerminal && incoming.status != existing.status) {
+      return true;
+    }
+    return false;
   }
 
   static void _upsertOrderInList(List<OrderModel> target, OrderModel order) {

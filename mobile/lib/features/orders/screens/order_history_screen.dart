@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -18,47 +20,227 @@ class OrderHistoryScreen extends StatefulWidget {
     required this.authController,
     required this.orderController,
     this.initialTabIndex = 0,
+    this.pollingInterval = const Duration(seconds: 5),
+    this.enableAutoPolling = true,
   });
 
   final AuthController authController;
   final OrderController orderController;
   final int initialTabIndex;
+  final Duration pollingInterval;
+  final bool enableAutoPolling;
 
   @override
   State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
 }
 
-class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
+class _OrderHistoryScreenState extends State<OrderHistoryScreen>
+    with WidgetsBindingObserver {
+  Timer? _pollingTimer;
+  Future<void>? _inFlightRefresh;
+  bool _isAppResumed = true;
+
+  bool get _isCurrentRoute =>
+      mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  bool get _shouldPoll =>
+      widget.enableAutoPolling &&
+      _isAppResumed &&
+      widget.orderController.activeOrders.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.orderController.addListener(_onOrderControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        widget.orderController.loadActiveOrders();
-        widget.orderController.loadHistoryOrders();
+        unawaited(_refreshAll(silent: false));
       }
     });
   }
 
-  Future<void> _refreshAll() {
-    return Future.wait<void>(<Future<void>>[
-      widget.orderController.loadActiveOrders(forceRefresh: true),
-      widget.orderController.loadHistoryOrders(forceRefresh: true),
-    ]);
+  @override
+  void didUpdateWidget(covariant OrderHistoryScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orderController != widget.orderController) {
+      oldWidget.orderController.removeListener(_onOrderControllerChanged);
+      widget.orderController.addListener(_onOrderControllerChanged);
+    }
+    if (!_shouldPoll || !_isCurrentRoute) {
+      _cancelPollingTimer();
+    } else if (_inFlightRefresh == null) {
+      _scheduleNextPoll();
+    }
   }
 
-  void _openOrderDetail(OrderModel order) {
-    Navigator.of(context).push(
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) {
+      return;
+    }
+    _isAppResumed = resumed;
+    if (!resumed) {
+      _cancelPollingTimer();
+      return;
+    }
+    if (_shouldPoll && _isCurrentRoute) {
+      unawaited(_pollActiveOrders());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelPollingTimer();
+    widget.orderController.removeListener(_onOrderControllerChanged);
+    super.dispose();
+  }
+
+  void _onOrderControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (!_shouldPoll || !_isCurrentRoute) {
+      _cancelPollingTimer();
+    } else if (_inFlightRefresh == null &&
+        (_pollingTimer == null || !_pollingTimer!.isActive)) {
+      _scheduleNextPoll();
+    }
+  }
+
+  void _cancelPollingTimer() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+  }
+
+  void _scheduleNextPoll() {
+    _cancelPollingTimer();
+    if (!mounted || !_shouldPoll || !_isCurrentRoute) {
+      return;
+    }
+    _pollingTimer = Timer(widget.pollingInterval, _onPollTimerFired);
+  }
+
+  void _onPollTimerFired() {
+    _pollingTimer = null;
+    if (!mounted || !_shouldPoll || !_isCurrentRoute) {
+      return;
+    }
+    unawaited(_pollActiveOrders());
+  }
+
+  Future<void> _refreshAll({bool silent = false}) {
+    if (!mounted) {
+      return Future<void>.value();
+    }
+    _cancelPollingTimer();
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+    final future = _executeRefreshAll(silent: silent);
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshAll({required bool silent}) async {
+    try {
+      await Future.wait<void>(<Future<void>>[
+        widget.orderController.loadActiveOrders(
+          forceRefresh: true,
+          silent: silent,
+        ),
+        widget.orderController.loadHistoryOrders(
+          forceRefresh: true,
+          silent: silent,
+        ),
+      ]);
+    } finally {
+      _inFlightRefresh = null;
+      if (mounted) {
+        _scheduleNextPoll();
+      } else {
+        _cancelPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _pollActiveOrders() {
+    if (!mounted) {
+      return Future<void>.value();
+    }
+    _cancelPollingTimer();
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+    final future = _executePollActiveOrders();
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<void> _executePollActiveOrders() async {
+    try {
+      await widget.orderController.loadActiveOrders(
+        forceRefresh: true,
+        silent: true,
+      );
+    } finally {
+      _inFlightRefresh = null;
+      if (mounted) {
+        _scheduleNextPoll();
+      } else {
+        _cancelPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _refreshActiveTab() {
+    if (!mounted) {
+      return Future<void>.value();
+    }
+    _cancelPollingTimer();
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+    final future = _executeRefreshActiveTab();
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshActiveTab() async {
+    try {
+      await widget.orderController.loadActiveOrders(
+        forceRefresh: true,
+        silent: false,
+      );
+    } finally {
+      _inFlightRefresh = null;
+      if (mounted) {
+        _scheduleNextPoll();
+      } else {
+        _cancelPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _openOrderDetail(OrderModel order) async {
+    _cancelPollingTimer();
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
           orderController: widget.orderController,
           order: order,
+          refreshOnInit: true,
           backButtonLabel: 'Kembali ke Daftar Pesanan',
           backButtonIcon: PhosphorIconsRegular.receipt,
         ),
       ),
     );
+    if (mounted) {
+      unawaited(_refreshAll(silent: true));
+    }
   }
 
   @override
@@ -97,7 +279,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                     minWidth: 48,
                     minHeight: 48,
                   ),
-                  onPressed: _refreshAll,
+                  onPressed: () => unawaited(_refreshAll()),
                   icon: const Icon(PhosphorIconsRegular.arrowClockwise),
                 ),
                 IconButton(
@@ -146,9 +328,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen> {
                     emptySubtitle:
                         'Pesanan pre-order yang sedang menunggu atau diracik akan tampil di sini.',
                     emptyIcon: PhosphorIconsRegular.coffee,
-                    onRefresh: () => widget.orderController.loadActiveOrders(
-                      forceRefresh: true,
-                    ),
+                    onRefresh: _refreshActiveTab,
                     onOrderTap: _openOrderDetail,
                   ),
                   _OrdersListTab(

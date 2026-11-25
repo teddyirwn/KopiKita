@@ -24,8 +24,9 @@ class OrderTicketScreen extends StatefulWidget {
     required this.authController,
     required this.order,
     this.orderController,
-    this.pollingInterval = const Duration(seconds: 7),
+    this.pollingInterval = const Duration(seconds: 5),
     this.enableAutoPolling = true,
+    this.refreshOnInit = false,
     this.showOrderCreatedBanner = false,
     this.onCancelPressed,
     this.onBackToCatalog,
@@ -38,6 +39,7 @@ class OrderTicketScreen extends StatefulWidget {
   final OrderController? orderController;
   final Duration pollingInterval;
   final bool enableAutoPolling;
+  final bool refreshOnInit;
   final bool showOrderCreatedBanner;
   final VoidCallback? onCancelPressed;
   final VoidCallback? onBackToCatalog;
@@ -48,106 +50,160 @@ class OrderTicketScreen extends StatefulWidget {
   State<OrderTicketScreen> createState() => _OrderTicketScreenState();
 }
 
-class _OrderTicketScreenState extends State<OrderTicketScreen> {
-  late OrderModel _currentOrder;
+class _OrderTicketScreenState extends State<OrderTicketScreen>
+    with WidgetsBindingObserver {
+  late OrderModel _fallbackOrder;
   Timer? _pollingTimer;
+  Future<void>? _inFlightRefresh;
   bool _isRefreshing = false;
+  bool _isAppResumed = true;
   String? _feedbackMessage;
   bool _feedbackIsError = false;
+
+  OrderModel get _resolvedOrder =>
+      widget.orderController?.findOrderById(widget.order.id) ?? _fallbackOrder;
 
   bool get _isPollingActive =>
       widget.enableAutoPolling &&
       widget.orderController != null &&
-      _currentOrder.status.isActive;
+      _resolvedOrder.status.isActive;
 
   @override
   void initState() {
     super.initState();
-    _currentOrder =
-        widget.orderController?.findOrderById(widget.order.id) ?? widget.order;
-    widget.orderController?.addListener(_syncOrderFromController);
-    _syncPollingTimer();
+    WidgetsBinding.instance.addObserver(this);
+    _fallbackOrder = widget.order;
+    widget.orderController?.addListener(_onOrderControllerChanged);
+    if (widget.refreshOnInit &&
+        widget.orderController != null &&
+        _resolvedOrder.status.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _resolvedOrder.status.isActive) {
+          unawaited(_refreshOrderDetail(silent: true));
+        }
+      });
+    } else {
+      _scheduleNextPoll();
+    }
   }
 
   @override
   void didUpdateWidget(covariant OrderTicketScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.orderController != widget.orderController) {
-      oldWidget.orderController?.removeListener(_syncOrderFromController);
-      widget.orderController?.addListener(_syncOrderFromController);
+      oldWidget.orderController?.removeListener(_onOrderControllerChanged);
+      widget.orderController?.addListener(_onOrderControllerChanged);
     }
-    if (oldWidget.order.id != widget.order.id) {
-      _currentOrder =
-          widget.orderController?.findOrderById(widget.order.id) ??
-              widget.order;
-      _feedbackMessage = null;
+    if (oldWidget.order.id != widget.order.id ||
+        widget.orderController == null) {
+      _fallbackOrder = widget.order;
+      if (oldWidget.order.id != widget.order.id) {
+        _feedbackMessage = null;
+      }
     }
-    _syncPollingTimer();
+    if (!_isPollingActive || !_isAppResumed) {
+      _cancelPollingTimer();
+    } else if (_inFlightRefresh == null) {
+      _scheduleNextPoll();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) {
+      return;
+    }
+    _isAppResumed = resumed;
+    if (!resumed) {
+      _cancelPollingTimer();
+      return;
+    }
+    if (_isPollingActive) {
+      unawaited(_refreshOrderDetail(silent: true));
+    }
   }
 
   @override
   void dispose() {
-    _pollingTimer?.cancel();
-    _pollingTimer = null;
-    widget.orderController?.removeListener(_syncOrderFromController);
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelPollingTimer();
+    widget.orderController?.removeListener(_onOrderControllerChanged);
     super.dispose();
   }
 
-  void _syncOrderFromController() {
+  void _onOrderControllerChanged() {
     if (!mounted) {
       return;
     }
-    final latest = widget.orderController?.findOrderById(_currentOrder.id);
-    if (latest != null && latest != _currentOrder) {
-      setState(() {
-        _currentOrder = latest;
-      });
-      _syncPollingTimer();
-    }
-  }
-
-  void _syncPollingTimer() {
     if (!_isPollingActive) {
-      _pollingTimer?.cancel();
-      _pollingTimer = null;
-      return;
+      _cancelPollingTimer();
+    } else if (_isAppResumed &&
+        _inFlightRefresh == null &&
+        (_pollingTimer == null || !_pollingTimer!.isActive)) {
+      _scheduleNextPoll();
     }
-    if (_pollingTimer != null && _pollingTimer!.isActive) {
-      return;
-    }
-    _pollingTimer = Timer.periodic(widget.pollingInterval, (_) {
-      if (mounted && _isPollingActive && !_isRefreshing) {
-        _refreshOrderDetail();
-      }
-    });
   }
 
-  Future<void> _refreshOrderDetail() async {
-    final controller = widget.orderController;
-    if (controller == null || _isRefreshing || !mounted) {
+  void _cancelPollingTimer() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+  }
+
+  void _scheduleNextPoll() {
+    _cancelPollingTimer();
+    if (!mounted || !_isPollingActive || !_isAppResumed) {
       return;
     }
+    _pollingTimer = Timer(widget.pollingInterval, _onPollTimerFired);
+  }
 
-    setState(() {
-      _isRefreshing = true;
-    });
+  void _onPollTimerFired() {
+    _pollingTimer = null;
+    if (!mounted || !_isPollingActive || !_isAppResumed) {
+      return;
+    }
+    unawaited(_refreshOrderDetail(silent: true));
+  }
 
+  Future<void> _refreshOrderDetail({bool silent = false}) {
+    final controller = widget.orderController;
+    if (controller == null || !mounted) {
+      return Future<void>.value();
+    }
+
+    // Cancel any pending countdown so manual refreshes and polls never stack timers.
+    _cancelPollingTimer();
+
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+
+    if (!silent) {
+      setState(() {
+        _isRefreshing = true;
+      });
+    }
+
+    final future = _executeRefreshOrderDetail(controller);
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshOrderDetail(OrderController controller) async {
     try {
-      final refreshed = await controller.fetchOrderDetail(_currentOrder.id);
-      if (!mounted) {
-        return;
-      }
-      if (refreshed != null) {
-        setState(() {
-          _currentOrder = refreshed;
-        });
-        _syncPollingTimer();
-      }
+      await controller.fetchOrderDetail(_resolvedOrder.id);
     } finally {
+      _inFlightRefresh = null;
       if (mounted) {
-        setState(() {
-          _isRefreshing = false;
-        });
+        if (_isRefreshing) {
+          setState(() {
+            _isRefreshing = false;
+          });
+        }
+        _scheduleNextPoll();
+      } else {
+        _cancelPollingTimer();
       }
     }
   }
@@ -159,20 +215,22 @@ class _OrderTicketScreenState extends State<OrderTicketScreen> {
     }
 
     final controller = widget.orderController;
-    if (controller == null || !_currentOrder.status.canCustomerCancel) {
+    final currentOrder = _resolvedOrder;
+    if (controller == null || !currentOrder.status.canCustomerCancel) {
       return;
     }
 
     final reason = await showCancelOrderDialog(
       context,
-      pickupCode: _currentOrder.pickupCode,
+      pickupCode: currentOrder.pickupCode,
     );
     if (reason == null || !mounted) {
       return;
     }
 
+    _cancelPollingTimer();
     final result = await controller.cancelOrder(
-      orderId: _currentOrder.id,
+      orderId: currentOrder.id,
       cancelReason: reason,
     );
     if (!mounted) {
@@ -181,12 +239,12 @@ class _OrderTicketScreenState extends State<OrderTicketScreen> {
 
     setState(() {
       if (result.order != null) {
-        _currentOrder = result.order!;
+        _fallbackOrder = result.order!;
       }
       _feedbackMessage = result.message;
       _feedbackIsError = !result.isSuccess;
     });
-    _syncPollingTimer();
+    _scheduleNextPoll();
   }
 
   @override
@@ -204,8 +262,7 @@ class _OrderTicketScreenState extends State<OrderTicketScreen> {
         final statusColors = theme.extension<KopiKitaStatusColors>()!;
         final isDark = theme.brightness == Brightness.dark;
         final platformBrightness = MediaQuery.platformBrightnessOf(context);
-        final order = widget.orderController?.findOrderById(_currentOrder.id) ??
-            _currentOrder;
+        final order = _resolvedOrder;
         final isCancelling =
             widget.orderController?.isCancellingOrder(order.id) ?? false;
         final canShowCancelButton = order.status.canCustomerCancel &&
@@ -291,6 +348,8 @@ class _OrderTicketScreenState extends State<OrderTicketScreen> {
                           order: order,
                           isAutoPolling: _isPollingActive,
                           isRefreshing: _isRefreshing,
+                          pollingIntervalSeconds:
+                              widget.pollingInterval.inSeconds,
                         ),
                         const SizedBox(height: 14),
                         _TicketOutletCard(outlet: order.outlet),

@@ -13,11 +13,13 @@ class OrderStatusStepper extends StatelessWidget {
     required this.order,
     this.isAutoPolling = false,
     this.isRefreshing = false,
+    this.pollingIntervalSeconds = 5,
   });
 
   final OrderModel order;
   final bool isAutoPolling;
   final bool isRefreshing;
+  final int pollingIntervalSeconds;
 
   static const List<OrderStatus> _steps = <OrderStatus>[
     OrderStatus.menunggu,
@@ -94,7 +96,9 @@ class OrderStatusStepper extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          isRefreshing ? 'Memperbarui...' : 'Auto-refresh aktif',
+                          isRefreshing
+                              ? 'Memperbarui...'
+                              : 'Auto-refresh $pollingIntervalSeconds dtk',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: pollingStyle.foreground,
                             fontWeight: FontWeight.w700,
