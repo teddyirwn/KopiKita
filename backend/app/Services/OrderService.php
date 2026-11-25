@@ -10,10 +10,20 @@ use App\Models\Outlet;
 use App\Models\OutletMenu;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
 class OrderService
 {
+    /** Alfabet kode pengambilan 6 karakter bebas karakter ambigu (BR-06). */
+    private const PICKUP_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+    /** Maksimal porsi per menu dalam satu pesanan (BR-03). */
+    private const MAX_QTY_PER_MENU = 5;
+
+    /** Maksimal pesanan aktif per pelanggan. */
+    private const MAX_ACTIVE_ORDERS = 3;
+
     public function createOrder(User $customer, array $data): Order
     {
         $now = Carbon::now('Asia/Jakarta');
@@ -27,30 +37,13 @@ class OrderService
             );
         }
 
-        // 2. Maksimal 3 pesanan aktif per pelanggan (MENUNGGU / DIPROSES / SIAP_DIAMBIL)
-        $activeCount = Order::where('customer_id', $customer->id)
-            ->whereIn('status', [
-                Order::STATUS_MENUNGGU,
-                Order::STATUS_DIPROSES,
-                Order::STATUS_SIAP_DIAMBIL,
-            ])
-            ->count();
-
-        if ($activeCount >= 3) {
-            throw new DomainException(
-                'ACTIVE_ORDER_LIMIT_REACHED',
-                'Anda masih memiliki 3 pesanan aktif. Selesaikan pesanan sebelumnya terlebih dahulu.',
-                422
-            );
-        }
-
-        // 3. Validasi Outlet & BR-07: Jam operasional outlet
+        // 2. Validasi Outlet & BR-07: Jam operasional outlet
         $outlet = Outlet::active()->find($data['outlet_id']);
-        if (!$outlet) {
+        if (! $outlet) {
             throw new DomainException('RESOURCE_NOT_FOUND', 'Outlet tidak ditemukan atau tidak aktif.', 404);
         }
 
-        if (!$outlet->isOpenAt($now)) {
+        if (! $outlet->isOpenAt($now)) {
             throw new DomainException(
                 'OUTLET_CLOSED',
                 "Outlet {$outlet->name} sedang tutup. Jam operasional: {$outlet->open_time} - {$outlet->close_time} WIB.",
@@ -58,39 +51,90 @@ class OrderService
             );
         }
 
-        // 4. BR-06: Validasi tanggal pickup harus hari ini
+        // 3. BR-06: Validasi tanggal pickup harus hari ini
         $pickupDate = isset($data['pickup_date'])
             ? Carbon::parse($data['pickup_date'], 'Asia/Jakarta')
             : $now;
 
-        if (!$pickupDate->isSameDay($now)) {
+        if (! $pickupDate->isSameDay($now)) {
             throw new DomainException(
                 'PICKUP_DATE_INVALID',
-                'Pesanan hanya dapat dibuat untuk pengambilan hari ini (' . $now->toDateString() . ').',
+                'Pesanan hanya dapat dibuat untuk pengambilan hari ini ('.$now->toDateString().').',
                 422
             );
         }
 
         return DB::transaction(function () use ($customer, $outlet, $pickupDate, $data, $now) {
+            // 4. Batas pesanan aktif dieksekusi DI DALAM transaksi dengan lock,
+            //    mencegah dua request bersamaan sama-sama lolos pengecekan.
+            Order::where('customer_id', $customer->id)
+                ->whereIn('status', [
+                    Order::STATUS_MENUNGGU,
+                    Order::STATUS_DIPROSES,
+                    Order::STATUS_SIAP_DIAMBIL,
+                ])
+                ->lockForUpdate()
+                ->get();
+
+            $activeCount = Order::where('customer_id', $customer->id)
+                ->whereIn('status', [
+                    Order::STATUS_MENUNGGU,
+                    Order::STATUS_DIPROSES,
+                    Order::STATUS_SIAP_DIAMBIL,
+                ])
+                ->count();
+
+            if ($activeCount >= self::MAX_ACTIVE_ORDERS) {
+                throw new DomainException(
+                    'ACTIVE_ORDER_LIMIT_REACHED',
+                    'Anda masih memiliki '.self::MAX_ACTIVE_ORDERS.' pesanan aktif. Selesaikan pesanan sebelumnya terlebih dahulu.',
+                    422
+                );
+            }
+
+            // 5. BR-03: Agregasi item duplikat berdasarkan menu_id, lalu validasi 1-5 porsi per menu
+            $aggregated = [];
+            foreach ($data['items'] as $item) {
+                $menuId = (int) $item['menu_id'];
+                $aggregated[$menuId] = ($aggregated[$menuId] ?? 0) + (int) $item['quantity'];
+            }
+
             $totalAmount = 0;
             $preparedItems = [];
 
-            foreach ($data['items'] as $item) {
-                $menu = Menu::active()->find($item['menu_id']);
-                if (!$menu) {
+            foreach ($aggregated as $menuId => $quantity) {
+                if ($quantity > self::MAX_QTY_PER_MENU) {
+                    throw new DomainException(
+                        'MAX_QUANTITY_EXCEEDED',
+                        'Maksimal '.self::MAX_QTY_PER_MENU.' porsi per menu dalam satu pesanan.',
+                        422,
+                        [
+                            'violations' => [
+                                [
+                                    'menu_id' => $menuId,
+                                    'requested_quantity' => $quantity,
+                                    'max_allowed' => self::MAX_QTY_PER_MENU,
+                                ],
+                            ],
+                        ]
+                    );
+                }
+
+                $menu = Menu::active()->find($menuId);
+                if (! $menu) {
                     throw new DomainException(
                         'MENU_UNAVAILABLE',
-                        "Menu dengan ID #{$item['menu_id']} tidak tersedia.",
+                        "Menu dengan ID #{$menuId} tidak tersedia.",
                         422
                     );
                 }
 
-                // 5. BR-04: Cek ketersediaan menu pada outlet yang dipilih
+                // 6. BR-04: Cek ketersediaan menu pada outlet yang dipilih
                 $outletMenu = OutletMenu::where('outlet_id', $outlet->id)
                     ->where('menu_id', $menu->id)
                     ->first();
 
-                if (!$outletMenu || !$outletMenu->is_available) {
+                if (! $outletMenu || ! $outletMenu->is_available) {
                     throw new DomainException(
                         'MENU_UNAVAILABLE',
                         "Menu '{$menu->name}' sedang habis di {$outlet->name}.",
@@ -98,8 +142,7 @@ class OrderService
                     );
                 }
 
-                // 6. BR-05: Snapshot nama dan harga menu saat checkout
-                $quantity = (int) $item['quantity'];
+                // 7. BR-05: Snapshot nama dan harga menu saat checkout
                 $lineSubtotal = $menu->base_price * $quantity;
                 $totalAmount += $lineSubtotal;
 
@@ -112,23 +155,9 @@ class OrderService
                 ];
             }
 
-            // Generate pickup_code unik per outlet & tanggal (contoh: KK-001) dengan lockForUpdate
-            $todayOutletCount = Order::where('outlet_id', $outlet->id)
-                ->whereDate('pickup_date', $pickupDate->toDateString())
-                ->lockForUpdate()
-                ->count();
-
-            $pickupCode = sprintf('KK-%03d', $todayOutletCount + 1);
-
-            $order = Order::create([
-                'outlet_id' => $outlet->id,
-                'customer_id' => $customer->id,
-                'pickup_code' => $pickupCode,
-                'pickup_date' => $pickupDate->toDateString(),
-                'status' => Order::STATUS_MENUNGGU,
-                'total_amount' => $totalAmount,
-                'customer_note' => $data['customer_note'] ?? null,
-            ]);
+            // 8. BR-06: pickup_code 6 karakter acak bebas-ambigu dengan retry
+            //    saat tabrakan unique (pickup_date, pickup_code) -> hindari HTTP 500.
+            $order = $this->createOrderWithUniquePickupCode($customer, $outlet, $pickupDate, $totalAmount, $data);
 
             foreach ($preparedItems as $preparedItem) {
                 $order->items()->create($preparedItem);
@@ -141,8 +170,66 @@ class OrderService
                 'changed_by_user_id' => $customer->id,
                 'changed_at' => $now,
             ]);
+
             return $order->load(['outlet', 'items']);
         });
+    }
+
+    private function createOrderWithUniquePickupCode(
+        User $customer,
+        Outlet $outlet,
+        Carbon $pickupDate,
+        int $totalAmount,
+        array $data
+    ): Order {
+        $pickupDateStr = $pickupDate->toDateString();
+
+        for ($attempt = 0; $attempt < 100; $attempt++) {
+            $pickupCode = $this->randomPickupCode();
+
+            try {
+                return Order::create([
+                    'outlet_id' => $outlet->id,
+                    'customer_id' => $customer->id,
+                    'pickup_code' => $pickupCode,
+                    'pickup_date' => $pickupDateStr,
+                    'status' => Order::STATUS_MENUNGGU,
+                    'total_amount' => $totalAmount,
+                    'customer_note' => $data['customer_note'] ?? null,
+                ]);
+            } catch (QueryException $e) {
+                // Tabrakan unique (pickup_date, pickup_code): coba kode lain.
+                if (! $this->isUniqueViolation($e)) {
+                    throw $e;
+                }
+            }
+        }
+
+        throw new DomainException(
+            'PICKUP_CODE_EXHAUSTED',
+            'Gagal membuat kode pengambilan unik. Silakan coba lagi.',
+            500
+        );
+    }
+
+    private function randomPickupCode(): string
+    {
+        $max = strlen(self::PICKUP_CODE_CHARS) - 1;
+        $code = '';
+        for ($i = 0; $i < 6; $i++) {
+            $code .= self::PICKUP_CODE_CHARS[random_int(0, $max)];
+        }
+
+        return $code;
+    }
+
+    private function isUniqueViolation(QueryException $e): bool
+    {
+        $info = $e->errorInfo ?? [];
+        $sqlState = (string) ($info[0] ?? '');
+        $driverCode = (int) ($info[1] ?? 0);
+
+        return $sqlState === '23000' || $driverCode === 1062 || $driverCode === 19;
     }
 
     public function cancelByCustomer(User $customer, int $orderId, string $reason): Order
@@ -153,11 +240,11 @@ class OrderService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$order) {
+            if (! $order) {
                 throw new DomainException('RESOURCE_NOT_FOUND', 'Pesanan tidak ditemukan.', 404);
             }
 
-            // BR-03: Pelanggan hanya dapat membatalkan pesanan jika status masih MENUNGGU
+            // BR-01: Pelanggan hanya dapat membatalkan pesanan jika status masih MENUNGGU
             if ($order->status !== Order::STATUS_MENUNGGU) {
                 throw new DomainException(
                     'ORDER_CANNOT_BE_CANCELLED',
@@ -174,7 +261,7 @@ class OrderService
                 'cancelled_at' => $now,
             ]);
 
-           OrderStatusLog::create([
+            OrderStatusLog::create([
                 'order_id' => $order->id,
                 'from_status' => Order::STATUS_MENUNGGU,
                 'to_status' => Order::STATUS_DIBATALKAN,
@@ -185,6 +272,7 @@ class OrderService
             return $order->load(['outlet', 'items']);
         });
     }
+
     public function transitionStatusByStaff(
         User $staff,
         int $outletId,
@@ -198,21 +286,21 @@ class OrderService
                 ->lockForUpdate()
                 ->first();
 
-            if (!$order) {
+            if (! $order) {
                 throw new DomainException('RESOURCE_NOT_FOUND', 'Pesanan tidak ditemukan pada outlet ini.', 404);
             }
 
             $currentStatus = $order->status;
 
             $allowedTransitions = [
-                Order::STATUS_MENUNGGU     => [Order::STATUS_DIPROSES, Order::STATUS_DIBATALKAN],
-                Order::STATUS_DIPROSES     => [Order::STATUS_SIAP_DIAMBIL, Order::STATUS_DIBATALKAN],
+                Order::STATUS_MENUNGGU => [Order::STATUS_DIPROSES, Order::STATUS_DIBATALKAN],
+                Order::STATUS_DIPROSES => [Order::STATUS_SIAP_DIAMBIL, Order::STATUS_DIBATALKAN],
                 Order::STATUS_SIAP_DIAMBIL => [Order::STATUS_SELESAI],
-                Order::STATUS_SELESAI      => [],
-                Order::STATUS_DIBATALKAN   => [],
+                Order::STATUS_SELESAI => [],
+                Order::STATUS_DIBATALKAN => [],
             ];
 
-            if (!in_array($nextStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
+            if (! in_array($nextStatus, $allowedTransitions[$currentStatus] ?? [], true)) {
                 throw new DomainException(
                     'INVALID_STATUS_TRANSITION',
                     "Transisi status dari '{$currentStatus}' ke '{$nextStatus}' tidak diizinkan.",

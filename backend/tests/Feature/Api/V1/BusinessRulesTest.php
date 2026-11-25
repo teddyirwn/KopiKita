@@ -18,12 +18,19 @@ class BusinessRulesTest extends TestCase
     use RefreshDatabase;
 
     private Outlet $outlet1;
+
     private Outlet $outlet2;
+
     private Category $category;
+
     private Menu $menu1;
+
     private Menu $menu2;
+
     private User $customer;
+
     private User $barista1;
+
     private User $admin;
 
     protected function setUp(): void
@@ -59,7 +66,7 @@ class BusinessRulesTest extends TestCase
 
         $this->menu1 = Menu::create([
             'category_id' => $this->category->id,
-            'code' => 'MN-01',
+            'code' => 'MN-K7P9M2',
             'name' => 'Kopi Susu Gula Aren',
             'base_price' => 22000,
             'is_active' => true,
@@ -67,7 +74,7 @@ class BusinessRulesTest extends TestCase
 
         $this->menu2 = Menu::create([
             'category_id' => $this->category->id,
-            'code' => 'MN-02',
+            'code' => 'MN-7W5VRQ',
             'name' => 'Butter Croissant',
             'base_price' => 25000,
             'is_active' => true,
@@ -146,7 +153,7 @@ class BusinessRulesTest extends TestCase
         $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/orders/{$firstOrder['id']}/status", [
             'status' => Order::STATUS_SELESAI,
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'INVALID_STATUS_TRANSITION');
+            ->assertJsonPath('error.code', 'INVALID_STATUS_TRANSITION');
 
         // Transisi sah berurutan: MENUNGGU -> DIPROSES -> SIAP_DIAMBIL -> SELESAI
         $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/orders/{$firstOrder['id']}/status", [
@@ -182,7 +189,7 @@ class BusinessRulesTest extends TestCase
         $this->postJson("/api/v1/orders/{$orderId}/cancel", [
             'cancel_reason' => 'Ingin membatalkan pesanan',
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'ORDER_CANNOT_BE_CANCELLED');
+            ->assertJsonPath('error.code', 'ORDER_CANNOT_BE_CANCELLED');
 
         // Barista membatalkan saat DIPROSES dengan alasan wajib -> diizinkan
         Sanctum::actingAs($this->barista1);
@@ -201,7 +208,7 @@ class BusinessRulesTest extends TestCase
             'outlet_id' => $this->outlet1->id,
             'items' => [['menu_id' => $this->menu2->id, 'quantity' => 1]],
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'MENU_UNAVAILABLE');
+            ->assertJsonPath('error.code', 'MENU_UNAVAILABLE');
 
         // menu2 tersedia di outlet2 -> wajib berhasil
         $this->postJson('/api/v1/orders', [
@@ -218,8 +225,8 @@ class BusinessRulesTest extends TestCase
             'outlet_id' => $this->outlet1->id,
             'items' => [['menu_id' => $this->menu1->id, 'quantity' => 2]],
         ])->assertStatus(201)
-          ->assertJsonPath('data.total_amount', 44000)
-          ->json('data.id');
+            ->assertJsonPath('data.total_amount', 44000)
+            ->json('data.id');
 
         // Admin menaikkan harga menu1 dari 22000 menjadi 30000
         Sanctum::actingAs($this->admin);
@@ -244,7 +251,7 @@ class BusinessRulesTest extends TestCase
             'pickup_date' => '2026-11-24',
             'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'PICKUP_DATE_INVALID');
+            ->assertJsonPath('error.code', 'PICKUP_DATE_INVALID');
     }
 
     public function test_br07_pesanan_ditolak_jika_outlet_sedang_tutup(): void
@@ -257,7 +264,7 @@ class BusinessRulesTest extends TestCase
             'outlet_id' => $this->outlet1->id,
             'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'OUTLET_CLOSED');
+            ->assertJsonPath('error.code', 'OUTLET_CLOSED');
     }
 
     public function test_katalog_outlet_hanya_berisi_menu_milik_outlet_tersebut(): void
@@ -267,16 +274,16 @@ class BusinessRulesTest extends TestCase
             ->assertStatus(200);
 
         $codes = collect($response->json('data.menus'))->pluck('code')->all();
-        $this->assertEquals(['MN-02'], $codes);
+        $this->assertEquals(['MN-7W5VRQ'], $codes);
 
         // outlet1 ter-link dengan menu1 (tersedia) dan menu2 (habis) -> keduanya tampil, menu2 ditandai habis
         $response = $this->getJson("/api/v1/outlets/{$this->outlet1->id}/menus")
             ->assertStatus(200);
 
         $codes = collect($response->json('data.menus'))->pluck('code')->all();
-        $this->assertEqualsCanonicalizing(['MN-01', 'MN-02'], $codes);
+        $this->assertEqualsCanonicalizing(['MN-K7P9M2', 'MN-7W5VRQ'], $codes);
 
-        $menu2 = collect($response->json('data.menus'))->firstWhere('code', 'MN-02');
+        $menu2 = collect($response->json('data.menus'))->firstWhere('code', 'MN-7W5VRQ');
         $this->assertFalse($menu2['is_available']);
     }
 
@@ -288,7 +295,7 @@ class BusinessRulesTest extends TestCase
         $this->patchJson("/api/v1/admin/outlets/{$this->outlet2->id}/menus/{$this->menu1->id}/availability", [
             'is_available' => true,
         ])->assertStatus(404)
-          ->assertJsonPath('error.code', 'RESOURCE_NOT_FOUND');
+            ->assertJsonPath('error.code', 'RESOURCE_NOT_FOUND');
 
         $this->assertDatabaseMissing('outlet_menus', [
             'outlet_id' => $this->outlet2->id,
@@ -299,7 +306,7 @@ class BusinessRulesTest extends TestCase
         $this->patchJson("/api/v1/admin/outlets/{$this->outlet1->id}/menus/{$this->menu2->id}/availability", [
             'is_available' => true,
         ])->assertStatus(200)
-          ->assertJsonPath('data.is_available', true);
+            ->assertJsonPath('data.is_available', true);
 
         $this->assertDatabaseHas('outlet_menus', [
             'outlet_id' => $this->outlet1->id,
@@ -320,10 +327,85 @@ class BusinessRulesTest extends TestCase
         // bukan crash 500 dari unique constraint database.
         $this->postJson('/api/v1/admin/menus', [
             'category_id' => $this->category->id,
-            'code' => 'MN-02',
+            'code' => 'MN-7W5VRQ',
             'name' => 'Espresso Baru',
             'base_price' => 20000,
         ])->assertStatus(422)
-          ->assertJsonPath('error.code', 'VALIDATION_ERROR');
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR');
+    }
+
+    public function test_br03_item_duplikat_diagregasi_dan_total_lebih_5_ditolak(): void
+    {
+        Sanctum::actingAs($this->customer);
+
+        // Duplikat menu_id (2 + 3) diagregasi menjadi satu baris -> total 5 -> berhasil
+        $response = $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [
+                ['menu_id' => $this->menu1->id, 'quantity' => 2],
+                ['menu_id' => $this->menu1->id, 'quantity' => 3],
+            ],
+        ])->assertStatus(201);
+
+        $this->assertCount(1, $response->json('data.items'));
+        $this->assertEquals(5, $response->json('data.items.0.quantity'));
+        $this->assertEquals(110000, $response->json('data.total_amount'));
+
+        // Total agregat 6 (3 + 3) melewati batas BR-03 -> MAX_QUANTITY_EXCEEDED
+        $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [
+                ['menu_id' => $this->menu1->id, 'quantity' => 3],
+                ['menu_id' => $this->menu1->id, 'quantity' => 3],
+            ],
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'MAX_QUANTITY_EXCEEDED')
+            ->assertJsonPath('error.details.violations.0.requested_quantity', 6)
+            ->assertJsonPath('error.details.violations.0.max_allowed', 5);
+
+        // Satu baris kuantitas 6 langsung -> tetap MAX_QUANTITY_EXCEEDED
+        $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [['menu_id' => $this->menu1->id, 'quantity' => 6]],
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'MAX_QUANTITY_EXCEEDED');
+    }
+
+    public function test_br06_pickup_code_6_karakter_bebas_karakter_ambigu(): void
+    {
+        Sanctum::actingAs($this->customer);
+
+        // Alfabet kontrak: ABCDEFGHJKMNPQRSTUVWXYZ23456789 -> regex [A-HJ-NP-Z2-9]{6}
+        $first = $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
+        ])->assertStatus(201)->json('data');
+
+        $second = $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
+        ])->assertStatus(201)->json('data');
+
+        $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{6}$/', $first['pickup_code']);
+        $this->assertMatchesRegularExpression('/^[A-HJ-NP-Z2-9]{6}$/', $second['pickup_code']);
+        $this->assertNotSame($first['pickup_code'], $second['pickup_code']);
+    }
+
+    public function test_limit_3_pesanan_aktif_per_pelanggan(): void
+    {
+        Sanctum::actingAs($this->customer);
+
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson('/api/v1/orders', [
+                'outlet_id' => $this->outlet1->id,
+                'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
+            ])->assertStatus(201);
+        }
+
+        $this->postJson('/api/v1/orders', [
+            'outlet_id' => $this->outlet1->id,
+            'items' => [['menu_id' => $this->menu1->id, 'quantity' => 1]],
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'ACTIVE_ORDER_LIMIT_REACHED');
     }
 }
