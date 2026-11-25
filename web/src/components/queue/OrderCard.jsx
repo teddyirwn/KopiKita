@@ -108,7 +108,7 @@ const OrderCard = ({ order }) => {
         {order.items?.map((item) => (
           <li key={item.menu_id} className="flex justify-between gap-2">
             <span className="text-base-content/80">
-              {item.menu_name_snapshot} × {item.quantity}
+              {item.menu_name} × {item.quantity}
             </span>
             <span className="font-mono text-xs tabular-nums">
               {formatRupiah(item.subtotal)}

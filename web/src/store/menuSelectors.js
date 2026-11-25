@@ -16,12 +16,11 @@ export const applyToggle = (menus = [], menuId, isAvailable) =>
     menu.id === menuId ? { ...menu, is_available: isAvailable } : menu,
   );
 
-// Saran kode menu berikutnya dari pola MN-01 (backend tetap penjaga keunikan).
-export const nextCode = (menus = []) => {
-  const max = menus.reduce((highest, menu) => {
-    const match = /^MN-(\d+)$/.exec(menu.code ?? "");
-    return match ? Math.max(highest, Number(match[1])) : highest;
-  }, 0);
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 32 karakter, sama dengan backend seeder
 
-  return `MN-${String(max + 1).padStart(2, "0")}`;
+// Kode menu acak 6 karakter format MN-XXXXXX; backend tetap penjaga keunikan (BR-05).
+export const randomMenuCode = () => {
+  // 256 % 32 === 0 -> modulo tanpa bias
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return `MN-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join("")}`;
 };

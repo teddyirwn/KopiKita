@@ -3,7 +3,7 @@ import { Coffee, Pencil, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import MenuDeleteDialog from "../components/menu/MenuDeleteDialog";
 import MenuFormDialog from "../components/menu/MenuFormDialog";
-import { nextCode, filterMenus } from "../store/menuSelectors";
+import { randomMenuCode, filterMenus } from "../store/menuSelectors";
 import { useMenuStore } from "../store/menuStore";
 import { useOrderStore } from "../store/orderStore";
 import { formatRupiah } from "../utils/format";
@@ -71,8 +71,8 @@ const MenuMasterPage = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="w-full sm:w-40">
+      <div className="flex items-center gap-4">
+        <label className="min-w-0 flex-1">
           <span className="sr-only">Filter kategori</span>
           <select
             className="select select-sm w-full"
@@ -93,7 +93,7 @@ const MenuMasterPage = () => {
         </label>
         <button
           type="button"
-          className="btn btn-primary btn-sm ml-auto"
+          className="btn btn-primary btn-sm"
           onClick={() => setEditing({ menu: null })}
         >
           <Plus aria-hidden="true" size={16} />
@@ -143,13 +143,9 @@ const MenuMasterPage = () => {
 
             {filtered.map((menu) => {
               const busy = pendingMenuId === menu.id;
-              const inactive = menu.is_active === false;
 
               return (
-                <tr
-                  key={menu.id}
-                  className={inactive ? "opacity-60" : undefined}
-                >
+                <tr key={menu.id}>
                   <td>
                     <div className="flex items-center gap-2">
                       {menu.image_url ? (
@@ -172,11 +168,6 @@ const MenuMasterPage = () => {
                           {menu.code}
                         </p>
                       </div>
-                      {inactive && (
-                        <span className="badge badge-warning badge-sm">
-                          Nonaktif
-                        </span>
-                      )}
                     </div>
                   </td>
                   <td className="text-sm">{menu.category?.name ?? "—"}</td>
@@ -220,7 +211,7 @@ const MenuMasterPage = () => {
       <MenuFormDialog
         open={editing !== null}
         menu={editing?.menu ?? null}
-        defaultCode={nextCode(menus)}
+        defaultCode={randomMenuCode()}
         categories={categories}
         pending={
           editing !== null && pendingMenuId === (editing.menu?.id ?? "new")

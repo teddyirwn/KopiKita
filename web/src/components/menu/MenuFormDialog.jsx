@@ -120,7 +120,7 @@ const MenuFormBody = ({
                 className={`input w-full font-mono ${
                   menu ? "cursor-default bg-base-200 text-base-content/60" : ""
                 }`}
-                placeholder="MN-13"
+                placeholder="MN-K7P2QX"
               />
             </label>
 
@@ -187,7 +187,7 @@ const MenuFormBody = ({
               <img
                 src={form.image_url}
                 alt="Pratinjau gambar menu"
-                className="mt-2 h-24 w-full rounded-field border border-base-300 object-cover"
+                className="mt-2 aspect-video w-full rounded-field border border-base-300 object-cover"
                 onError={() => setBrokenImage(true)}
               />
             ) : (
