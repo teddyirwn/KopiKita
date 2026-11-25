@@ -72,7 +72,11 @@ export const useOrderStore = create((set, get) => ({
           JSON.stringify(next) === JSON.stringify(state.orders)
             ? state.orders
             : next,
-        newOrderIds: newOrderIds.length ? newOrderIds : state.newOrderIds,
+        // Load pertama/outlet baru = baseline, bukan pesanan baru (hindari beep palsu).
+        newOrderIds:
+          orders.length === 0 || newOrderIds.length === 0
+            ? state.newOrderIds
+            : newOrderIds,
         lastSyncedAt: new Date().toISOString(),
         status: "ready",
         error: null,

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Coffee, LoaderCircle, Search, Store } from "lucide-react";
+import { Coffee, LoaderCircle, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { filterMenus } from "../store/menuSelectors";
 import { useMenuStore } from "../store/menuStore";
@@ -9,7 +9,6 @@ import { formatRupiah } from "../utils/format";
 // FR-W04 / BR-04: toggle 1-klik Tersedia/Habis per menu untuk outlet aktif.
 const MenuStockPage = () => {
   const outletId = useOrderStore((state) => state.outletId);
-  const outlets = useOrderStore((state) => state.outlets);
 
   const menus = useMenuStore((state) => state.menus);
   const categories = useMenuStore((state) => state.categories);
@@ -23,8 +22,6 @@ const MenuStockPage = () => {
 
   const [query, setQuery] = useState("");
   const [categoryId, setCategoryId] = useState(null);
-
-  const outlet = outlets.find((item) => item.id === outletId);
 
   useEffect(() => {
     if (!outletId) return;
@@ -116,14 +113,14 @@ const MenuStockPage = () => {
         <p className="alert text-sm">Tidak ada menu yang cocok.</p>
       )}
 
-      <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         {filtered.map((menu) => {
           const busy = pendingMenuId === menu.id;
 
           return (
             <li
               key={menu.id}
-              className={`flex items-center gap-3 rounded-box border border-base-300 bg-base-100 p-3 ${
+              className={`flex min-w-0 items-center gap-3 rounded-box border border-base-300 bg-base-100 p-3 ${
                 menu.is_available ? "" : "opacity-60"
               }`}
             >
@@ -152,7 +149,7 @@ const MenuStockPage = () => {
 
               <div className="flex shrink-0 items-center gap-2">
                 <span
-                  className={`text-xs font-semibold ${
+                  className={`hidden text-xs font-semibold sm:inline ${
                     menu.is_available ? "text-success" : "text-base-content/60"
                   }`}
                 >

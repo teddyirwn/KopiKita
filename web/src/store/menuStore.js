@@ -32,7 +32,12 @@ export const useMenuStore = create((set, get) => ({
 
   loadCatalog: async (outletId) => {
     if (!outletId) return;
-    set({ outletId });
+    // Ganti outlet = buang menu outlet lama, supaya toggle tidak mengenai outlet baru.
+    set((state) =>
+      state.outletId === outletId
+        ? { outletId }
+        : { outletId, menus: [], status: "idle", error: null },
+    );
 
     try {
       const { menus } = await getOutletMenus(outletId);
