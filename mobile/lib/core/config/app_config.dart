@@ -60,7 +60,7 @@ class AppConfig {
     }
     final lower = trimmed.toLowerCase();
     if (lower.startsWith('http://') || lower.startsWith('https://')) {
-      return trimmed;
+      return _normalizeMediaUrl(trimmed);
     }
     final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
     final baseUri = Uri.tryParse(apiBaseUrl);
@@ -68,6 +68,37 @@ class AppConfig {
       return trimmed;
     }
     return baseUri.resolve(normalizedPath).toString();
+  }
+
+  /// Ensures `placehold.co` URLs request a raster PNG image instead of the
+  /// default SVG response, which Flutter's `Image.network` cannot decode.
+  static String _normalizeMediaUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.toLowerCase() != 'placehold.co') {
+      return url;
+    }
+
+    final path = uri.path.endsWith('/') && uri.path.length > 1
+        ? uri.path.substring(0, uri.path.length - 1)
+        : uri.path;
+    if (path.isEmpty || path == '/') {
+      return url;
+    }
+    if (RegExp(r'(?:/|\.)(?:png|jpe?g|webp|gif)$', caseSensitive: false)
+        .hasMatch(path)) {
+      return url;
+    }
+
+    final String newPath;
+    if (RegExp(r'/svg$', caseSensitive: false).hasMatch(path)) {
+      newPath = '${path.substring(0, path.length - 4)}/png';
+    } else if (RegExp(r'\.svg$', caseSensitive: false).hasMatch(path)) {
+      newPath = '${path.substring(0, path.length - 4)}.png';
+    } else {
+      newPath = '$path/png';
+    }
+
+    return uri.replace(path: newPath).toString();
   }
 
   static String _normalizeBaseUrl(String raw) {

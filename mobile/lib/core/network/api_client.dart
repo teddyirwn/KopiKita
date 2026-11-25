@@ -236,7 +236,7 @@ class ApiClient {
       code: 'MN-01',
       name: 'Es Kopi Susu Gula Aren',
       description: 'Espresso house blend, susu segar, dan gula aren organik.',
-      imageUrl: 'https://placehold.co/400x300?text=Es+Kopi+Susu+Gula+Aren',
+      imageUrl: 'https://placehold.co/400x300/png?text=Es+Kopi+Susu+Gula+Aren',
       basePrice: 22000,
     ),
     _MockMenuSeed(
@@ -245,7 +245,7 @@ class ApiClient {
       code: 'MN-02',
       name: 'Kopi Susu Pandan',
       description: 'Kopi susu creamy dengan sirup ekstrak pandan alami.',
-      imageUrl: 'https://placehold.co/400x300?text=Kopi+Susu+Pandan',
+      imageUrl: 'https://placehold.co/400x300/png?text=Kopi+Susu+Pandan',
       basePrice: 24000,
     ),
     _MockMenuSeed(
@@ -255,7 +255,7 @@ class ApiClient {
       name: 'Kopi Susu Hazelnut',
       description:
           'Perpaduan espresso, susu full cream, dan aroma hazelnut panggang.',
-      imageUrl: 'https://placehold.co/400x300?text=Kopi+Susu+Hazelnut',
+      imageUrl: 'https://placehold.co/400x300/png?text=Kopi+Susu+Hazelnut',
       basePrice: 25000,
     ),
     _MockMenuSeed(
@@ -264,7 +264,7 @@ class ApiClient {
       code: 'MN-04',
       name: 'Iced Americano',
       description: 'Double shot espresso dengan air dingin yang menyegarkan.',
-      imageUrl: 'https://placehold.co/400x300?text=Iced+Americano',
+      imageUrl: 'https://placehold.co/400x300/png?text=Iced+Americano',
       basePrice: 18000,
     ),
     _MockMenuSeed(
@@ -274,7 +274,7 @@ class ApiClient {
       name: 'Hot Cappuccino',
       description:
           'Espresso seimbang dengan steamed milk dan microfoam lembut.',
-      imageUrl: 'https://placehold.co/400x300?text=Hot+Cappuccino',
+      imageUrl: 'https://placehold.co/400x300/png?text=Hot+Cappuccino',
       basePrice: 23000,
     ),
     _MockMenuSeed(
@@ -284,7 +284,7 @@ class ApiClient {
       name: 'Iced Cafe Latte',
       description:
           'Double shot espresso dengan susu segar dingin tanpa pemanis.',
-      imageUrl: 'https://placehold.co/400x300?text=Iced+Cafe+Latte',
+      imageUrl: 'https://placehold.co/400x300/png?text=Iced+Cafe+Latte',
       basePrice: 24000,
     ),
     _MockMenuSeed(
@@ -293,7 +293,7 @@ class ApiClient {
       code: 'MN-07',
       name: 'Iced Matcha Latte',
       description: 'Bubuk matcha premium Uji dicampur susu segar dingin.',
-      imageUrl: 'https://placehold.co/400x300?text=Iced+Matcha+Latte',
+      imageUrl: 'https://placehold.co/400x300/png?text=Iced+Matcha+Latte',
       basePrice: 26000,
     ),
     _MockMenuSeed(
@@ -302,7 +302,7 @@ class ApiClient {
       code: 'MN-08',
       name: 'Dark Chocolate Iced',
       description: 'Cokelat hitam pekat disajikan dingin dengan susu creamy.',
-      imageUrl: 'https://placehold.co/400x300?text=Dark+Chocolate+Iced',
+      imageUrl: 'https://placehold.co/400x300/png?text=Dark+Chocolate+Iced',
       basePrice: 24000,
     ),
     _MockMenuSeed(
@@ -311,7 +311,7 @@ class ApiClient {
       code: 'MN-09',
       name: 'Lychee Iced Tea',
       description: 'Teh hitam seduh dingin dengan sirup dan buah leci utuh.',
-      imageUrl: 'https://placehold.co/400x300?text=Lychee+Iced+Tea',
+      imageUrl: 'https://placehold.co/400x300/png?text=Lychee+Iced+Tea',
       basePrice: 20000,
     ),
     _MockMenuSeed(
@@ -321,7 +321,7 @@ class ApiClient {
       name: 'Butter Croissant',
       description:
           'Pastry renyah berlapis dengan mentega Prancis panggang hangat.',
-      imageUrl: 'https://placehold.co/400x300?text=Butter+Croissant',
+      imageUrl: 'https://placehold.co/400x300/png?text=Butter+Croissant',
       basePrice: 22000,
     ),
     _MockMenuSeed(
@@ -330,7 +330,7 @@ class ApiClient {
       code: 'MN-11',
       name: 'Chocolate Danish',
       description: 'Pastry manis berlapis isi dark chocolate stick.',
-      imageUrl: 'https://placehold.co/400x300?text=Chocolate+Danish',
+      imageUrl: 'https://placehold.co/400x300/png?text=Chocolate+Danish',
       basePrice: 24000,
     ),
     _MockMenuSeed(
@@ -340,7 +340,7 @@ class ApiClient {
       name: 'Smoked Beef & Cheese Sandwich',
       description:
           'Roti panggang isi daging asap, keju cheddar, dan saus mayo.',
-      imageUrl: 'https://placehold.co/400x300?text=Smoked+Beef+Sandwich',
+      imageUrl: 'https://placehold.co/400x300/png?text=Smoked+Beef+Sandwich',
       basePrice: 28000,
     ),
   ];

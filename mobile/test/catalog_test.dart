@@ -92,8 +92,20 @@ void main() {
       expect(config.resolveMediaUrl(null), isNull);
       expect(config.resolveMediaUrl('   '), isNull);
       expect(
+        config.resolveMediaUrl('https://cdn.kopikita.test/menus/mn-01.jpg'),
+        'https://cdn.kopikita.test/menus/mn-01.jpg',
+      );
+      expect(
         config.resolveMediaUrl('https://placehold.co/400x300?text=Kopi'),
-        'https://placehold.co/400x300?text=Kopi',
+        'https://placehold.co/400x300/png?text=Kopi',
+      );
+      expect(
+        config.resolveMediaUrl('https://placehold.co/400x300/png?text=Kopi'),
+        'https://placehold.co/400x300/png?text=Kopi',
+      );
+      expect(
+        config.resolveMediaUrl('https://placehold.co/400x300/svg?text=Kopi'),
+        'https://placehold.co/400x300/png?text=Kopi',
       );
       expect(
         config.resolveMediaUrl('/storage/menus/mn-01.jpg'),
