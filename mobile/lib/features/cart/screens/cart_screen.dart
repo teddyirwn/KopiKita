@@ -183,6 +183,7 @@ class _CartScreenState extends State<CartScreen> {
         MaterialPageRoute<void>(
           builder: (_) => OrderTicketScreen(
             authController: widget.authController,
+            orderController: widget.orderController,
             order: createdOrder,
             showOrderCreatedBanner: true,
             backButtonLabel: widget.openedFromHome

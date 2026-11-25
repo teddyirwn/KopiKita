@@ -9,6 +9,7 @@ import '../../cart/screens/cart_screen.dart';
 import '../../cart/widgets/floating_cart_bar.dart';
 import '../../orders/controllers/order_controller.dart';
 import '../../orders/models/order_model.dart';
+import '../../orders/screens/order_history_screen.dart';
 import '../../orders/screens/order_ticket_screen.dart';
 import '../../orders/widgets/order_status_badge.dart';
 import '../controllers/catalog_controller.dart';
@@ -83,9 +84,22 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
       MaterialPageRoute<void>(
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
+          orderController: widget.orderController,
           order: order,
           backButtonLabel: 'Kembali ke Beranda',
           backButtonIcon: PhosphorIconsRegular.storefront,
+        ),
+      ),
+    );
+  }
+
+  void _openOrderHistory({int initialTabIndex = 0}) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderHistoryScreen(
+          authController: widget.authController,
+          orderController: widget.orderController,
+          initialTabIndex: initialTabIndex,
         ),
       ),
     );
@@ -143,6 +157,16 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
               ],
             ),
             actions: <Widget>[
+              IconButton(
+                key: const Key('outlet_screen_orders_button'),
+                tooltip: 'Pesanan & Riwayat',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => _openOrderHistory(
+                  initialTabIndex:
+                      widget.orderController.activeOrders.isEmpty ? 1 : 0,
+                ),
+                icon: const Icon(PhosphorIconsRegular.receipt),
+              ),
               IconButton(
                 key: const Key('outlet_screen_cart_button'),
                 tooltip: 'Keranjang belanja',
@@ -226,6 +250,8 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
                                           .orderController.isLoadingActiveOrders,
                                       onRefresh: () => widget.orderController
                                           .loadActiveOrders(forceRefresh: true),
+                                      onViewHistory: () =>
+                                          _openOrderHistory(initialTabIndex: 1),
                                       onOrderTap: _openOrderTicket,
                                     ),
                                   ],
@@ -351,12 +377,14 @@ class _ActiveOrdersSection extends StatelessWidget {
     required this.orders,
     required this.isRefreshing,
     required this.onRefresh,
+    required this.onViewHistory,
     required this.onOrderTap,
   });
 
   final List<OrderModel> orders;
   final bool isRefreshing;
   final VoidCallback onRefresh;
+  final VoidCallback onViewHistory;
   final ValueChanged<OrderModel> onOrderTap;
 
   @override
@@ -395,6 +423,11 @@ class _ActiveOrdersSection extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
+            TextButton(
+              key: const Key('active_orders_history_button'),
+              onPressed: onViewHistory,
+              child: const Text('Riwayat'),
+            ),
             IconButton(
               key: const Key('refresh_active_orders_button'),
               tooltip: 'Segarkan pesanan aktif',
