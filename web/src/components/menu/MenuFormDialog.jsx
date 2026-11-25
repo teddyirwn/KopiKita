@@ -112,15 +112,9 @@ const MenuFormBody = ({
             <label className="block">
               <span className="mb-1 block text-sm font-semibold">Kode menu</span>
               <input
-                required
-                maxLength={30}
                 value={form.code}
-                onChange={setField("code")}
-                readOnly={menu !== null} // kode terkunci saat edit: identitas menu, tak boleh berubah
-                className={`input w-full font-mono ${
-                  menu ? "cursor-default bg-base-200 text-base-content/60" : ""
-                }`}
-                placeholder="MN-K7P2QX"
+                readOnly // kode dibuat sistem (MN-XXXXXX acak): identitas menu, tak boleh diedit
+                className="input w-full cursor-default bg-base-200 font-mono text-base-content/60"
               />
             </label>
 
