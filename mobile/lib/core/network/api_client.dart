@@ -168,6 +168,28 @@ class ApiClient {
 
   List<OrderModel> get mockOrders => List<OrderModel>.unmodifiable(_mockOrders);
 
+  /// Updates an in-app mock order's status for testing/dev simulation.
+  void setMockOrderStatus(
+    int orderId,
+    OrderStatus status, {
+    String? cancelReason,
+  }) {
+    final index = _mockOrders.indexWhere((order) => order.id == orderId);
+    if (index == -1) {
+      return;
+    }
+    final existing = _mockOrders[index];
+    _mockOrders[index] = existing.copyWith(
+      status: status,
+      cancelReason: status == OrderStatus.dibatalkan
+          ? (cancelReason ?? existing.cancelReason ?? 'Dibatalkan oleh barista')
+          : existing.cancelReason,
+      cancelledAt: status == OrderStatus.dibatalkan
+          ? (existing.cancelledAt ?? _currentWibIso())
+          : existing.cancelledAt,
+    );
+  }
+
   static const List<OutletModel> _mockOutlets = <OutletModel>[
     OutletModel(
       id: 1,
@@ -554,6 +576,45 @@ class ApiClient {
     });
   }
 
+  Future<ApiResponse<List<OrderModel>>> getOrders({
+    required String token,
+    String? scope,
+  }) async {
+    if (config.useMockApi) {
+      return _mockGetOrders(token: token, scope: scope);
+    }
+
+    final normalizedScope = scope?.trim().toLowerCase();
+    final queryParams = (normalizedScope != null && normalizedScope.isNotEmpty)
+        ? <String, String>{
+            // Send both `scope` (OpenAPI/Mock) and `group` (Laravel OrderController).
+            'scope': normalizedScope,
+            'group': normalizedScope,
+          }
+        : null;
+
+    final json = await _sendJson(
+      method: 'GET',
+      path: '/orders',
+      token: token,
+      queryParameters: queryParams,
+    );
+
+    return ApiResponse.fromEnvelope<List<OrderModel>>(json, (data) {
+      if (data is! List<dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format daftar pesanan tidak valid pada respons server.',
+        );
+      }
+      return data
+          .whereType<Map<String, dynamic>>()
+          .map(OrderModel.fromJson)
+          .toList(growable: false);
+    });
+  }
+
   Future<ApiResponse<OrderModel>> createOrder({
     required String token,
     required Map<String, dynamic> payload,
@@ -915,6 +976,30 @@ class ApiClient {
         .user;
   }
 
+  Future<ApiResponse<List<OrderModel>>> _mockGetOrders({
+    required String token,
+    String? scope,
+  }) async {
+    _requireMockCustomerUser(token);
+    final normalizedScope = scope?.trim().toLowerCase();
+    final filtered = _mockOrders.where((order) {
+      if (normalizedScope == 'active') {
+        return order.status.isActive;
+      }
+      if (normalizedScope == 'history') {
+        return order.status.isTerminal;
+      }
+      return true;
+    }).toList(growable: false);
+
+    return ApiResponse<List<OrderModel>>(
+      success: true,
+      message: 'Daftar pesanan berhasil dimuat',
+      rawServerTime: _currentWibIso(),
+      data: List<OrderModel>.unmodifiable(filtered.reversed),
+    );
+  }
+
   Future<ApiResponse<OrderModel>> _mockCreateOrder({
     required String token,
     required Map<String, dynamic> payload,
@@ -986,6 +1071,17 @@ class ApiClient {
             },
           ],
         },
+      );
+    }
+
+    final activeOrderCount =
+        _mockOrders.where((order) => order.status.isActive).length;
+    if (activeOrderCount >= 3) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'ACTIVE_ORDER_LIMIT_REACHED',
+        message:
+            'Anda masih memiliki 3 pesanan aktif. Selesaikan pesanan sebelumnya terlebih dahulu.',
       );
     }
 

@@ -22,11 +22,14 @@ class ApiException implements Exception {
         details: errorObj['details'],
       );
     }
+    final fallbackMessage = statusCode >= 500
+        ? 'Terjadi gangguan pada server (HTTP $statusCode). Silakan coba beberapa saat lagi.'
+        : (body['message'] as String? ??
+            'Terjadi kesalahan jaringan (HTTP $statusCode).');
     return ApiException(
       statusCode: statusCode,
       code: 'HTTP_$statusCode',
-      message: body['message'] as String? ??
-          'Terjadi kesalahan jaringan (HTTP $statusCode).',
+      message: fallbackMessage,
       details: body,
     );
   }

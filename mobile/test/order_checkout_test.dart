@@ -540,6 +540,162 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+        'OrderStatus.fromApi maps unknown or null values safely without enabling cancel',
+        () {
+      expect(OrderStatus.fromApi('MENUNGGU'), OrderStatus.menunggu);
+      expect(OrderStatus.fromApi('menunggu').canCustomerCancel, isTrue);
+      expect(OrderStatus.fromApi('diproses'), OrderStatus.diproses);
+      expect(OrderStatus.fromApi('SIAP_DIAMBIL'), OrderStatus.siapDiambil);
+      expect(OrderStatus.fromApi('SELESAI'), OrderStatus.selesai);
+      expect(OrderStatus.fromApi('DIBATALKAN'), OrderStatus.dibatalkan);
+
+      final unknownStatus = OrderStatus.fromApi('EXPIRED_CUSTOM');
+      expect(unknownStatus, OrderStatus.unknown);
+      expect(unknownStatus.canCustomerCancel, isFalse);
+      expect(unknownStatus.isActive, isFalse);
+      expect(unknownStatus.isTerminal, isFalse);
+
+      final nullStatus = OrderStatus.fromApi(null);
+      expect(nullStatus, OrderStatus.unknown);
+      expect(nullStatus.canCustomerCancel, isFalse);
+      expect(nullStatus.isActive, isFalse);
+    });
+
+    test(
+        'ApiException.fromResponseMap hides raw SQL details on unhandled HTTP 500 responses',
+        () {
+      final exception = ApiException.fromResponseMap(
+        statusCode: 500,
+        body: <String, dynamic>{
+          'message':
+              "SQLSTATE[23000]: Integrity constraint violation: 1062 Duplicate entry '2026-11-25-KK-001'",
+        },
+      );
+
+      expect(exception.statusCode, 500);
+      expect(exception.code, 'HTTP_500');
+      expect(exception.message, isNot(contains('SQLSTATE')));
+      expect(exception.message, contains('HTTP 500'));
+    });
+
+    test(
+        'ApiClient.getOrders sends scope & group params and OrderController filters/sorts active orders',
+        () async {
+      Uri? capturedUri;
+      String? capturedAuthHeader;
+
+      final mockClient = MockClient((http.Request request) async {
+        capturedUri = request.url;
+        capturedAuthHeader = request.headers['Authorization'];
+        return http.Response(
+          jsonEncode(<String, dynamic>{
+            'success': true,
+            'message': 'Daftar pesanan dimuat',
+            'meta': <String, dynamic>{
+              'server_time': '2026-11-25T10:15:00+07:00',
+            },
+            'data': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'id': 10,
+                'pickup_code': 'OLD111',
+                'pickup_date': '2026-11-25',
+                'status': 'MENUNGGU',
+                'total_amount': 22000,
+                'created_at': '2026-11-25T08:00:00+07:00',
+                'outlet': <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                },
+                'items': <Map<String, dynamic>>[
+                  <String, dynamic>{
+                    'menu_id': 1,
+                    'menu_name': 'Es Kopi Susu Gula Aren',
+                    'unit_price': 22000,
+                    'quantity': 1,
+                    'subtotal': 22000,
+                  },
+                ],
+              },
+              <String, dynamic>{
+                'id': 11,
+                'pickup_code': 'DONE99',
+                'pickup_date': '2026-11-25',
+                'status': 'SELESAI',
+                'total_amount': 24000,
+                'created_at': '2026-11-25T09:00:00+07:00',
+                'outlet': <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                },
+                'items': <Map<String, dynamic>>[],
+              },
+              <String, dynamic>{
+                'id': 12,
+                'pickup_code': 'NEW222',
+                'pickup_date': '2026-11-25',
+                'status': 'SIAP_DIAMBIL',
+                'total_amount': 25000,
+                'created_at': '2026-11-25T10:00:00+07:00',
+                'outlet': <String, dynamic>{
+                  'id': 2,
+                  'code': 'OUT-02',
+                  'name': 'KopiKita Kuningan Tower',
+                },
+                'items': <Map<String, dynamic>>[],
+              },
+              <String, dynamic>{
+                'id': 13,
+                'pickup_code': 'CAN333',
+                'pickup_date': '2026-11-25',
+                'status': 'DIBATALKAN',
+                'total_amount': 18000,
+                'created_at': '2026-11-25T10:05:00+07:00',
+                'outlet': <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                },
+                'items': <Map<String, dynamic>>[],
+              },
+            ],
+          }),
+          200,
+        );
+      });
+
+      final apiClient = ApiClient(
+        config: AppConfig(
+          apiBaseUrl: 'http://localhost:8000/api/v1',
+          useMockApi: false,
+        ),
+        httpClient: mockClient,
+      );
+      final orderController = OrderController(
+        repository: OrderRepository(apiClient: apiClient),
+        tokenProvider: () => 'token_orders_test',
+        onUnauthorized: ([_]) async {},
+      );
+
+      await orderController.loadActiveOrders();
+
+      expect(capturedUri?.path, '/api/v1/orders');
+      expect(
+        capturedUri?.queryParameters,
+        <String, String>{'scope': 'active', 'group': 'active'},
+      );
+      expect(capturedAuthHeader, 'Bearer token_orders_test');
+      expect(
+        orderController.activeOrders.map((o) => o.id).toList(),
+        <int>[12, 10],
+      );
+      expect(orderController.latestActiveOrder?.pickupCode, 'NEW222');
+
+      orderController.dispose();
+    });
   });
 
   group('MOB-04 Widget tests — Checkout flow, business errors & 6-char ticket',
@@ -1317,6 +1473,425 @@ void main() {
         isNull,
       );
       expect(harness.cartController.items.single.menu.id, 1);
+
+      harness.dispose();
+    });
+
+    testWidgets(
+        'displays and opens all 3 active orders on OutletSelectionScreen, enforces 3-order cap, and updates on SELESAI',
+        (WidgetTester tester) async {
+      final harness = await _createAuthenticatedHarness();
+
+      await tester.pumpWidget(
+        KopiKitaApp(
+          authController: harness.authController,
+          catalogController: harness.catalogController,
+          cartController: harness.cartController,
+          orderController: harness.orderController,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> placeOrderAtOutlet({
+        required int outletId,
+        required int menuId,
+      }) async {
+        await tester.ensureVisible(find.byKey(Key('outlet_card_$outletId')));
+        await tester.tap(find.byKey(Key('outlet_card_$outletId')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(Key('menu_add_button_$menuId')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('floating_cart_bar')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byKey(const Key('cart_checkout_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
+        await tester.ensureVisible(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
+        await tester.pumpAndSettle();
+      }
+
+      // Create 3 active orders (2 at OUT-01, 1 at OUT-02).
+      await placeOrderAtOutlet(outletId: 1, menuId: 1);
+      await placeOrderAtOutlet(outletId: 1, menuId: 2);
+      await placeOrderAtOutlet(outletId: 2, menuId: 1);
+
+      final activeOrders = harness.orderController.activeOrders;
+      expect(activeOrders, hasLength(3));
+      expect(find.byKey(const Key('active_orders_section')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(const Key('active_orders_count_badge')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        '3 Aktif',
+      );
+
+      for (var i = 0; i < activeOrders.length; i++) {
+        final order = activeOrders[i];
+        expect(
+          find.byKey(Key('active_order_card_${order.id}')),
+          findsOneWidget,
+        );
+        final tapKey = i == 0
+            ? const Key('active_order_shortcut_card')
+            : Key('active_order_tap_${order.id}');
+        await tester.ensureVisible(find.byKey(tapKey));
+        await tester.tap(find.byKey(tapKey));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('order_ticket_pickup_code')))
+              .data,
+          order.pickupCode,
+        );
+        expect(find.text('Kembali ke Beranda'), findsOneWidget);
+
+        await tester.ensureVisible(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      // 4th active order checkout is rejected with ACTIVE_ORDER_LIMIT_REACHED.
+      await tester.ensureVisible(find.byKey(const Key('outlet_card_1')));
+      await tester.tap(find.byKey(const Key('outlet_card_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_add_button_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('floating_cart_bar')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('cart_checkout_button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('cart_checkout_error_banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Batas Pesanan Aktif Tercapai'), findsOneWidget);
+      expect(harness.cartController.totalItemCount, 1);
+
+      // Return to OutletSelectionScreen, mark oldest order SELESAI, and refresh.
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
+      await tester.pumpAndSettle();
+
+      final completedOrder = activeOrders.last;
+      harness.apiClient.setMockOrderStatus(
+        completedOrder.id,
+        OrderStatus.selesai,
+      );
+
+      await tester.ensureVisible(
+        find.byKey(const Key('refresh_active_orders_button')),
+      );
+      await tester.tap(find.byKey(const Key('refresh_active_orders_button')));
+      await tester.pumpAndSettle();
+
+      expect(harness.orderController.activeOrders, hasLength(2));
+      expect(
+        find.byKey(Key('active_order_card_${completedOrder.id}')),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(const Key('active_orders_count_badge')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        '2 Aktif',
+      );
+
+      harness.dispose();
+    });
+
+    testWidgets(
+        'restores all 3 active orders from GET /orders on startup at 375x812 Light & Dark Mode',
+        (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(375, 812);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final mockHttpClient = MockClient((http.Request request) async {
+        final path = request.url.path;
+        if (request.method == 'POST' && path.endsWith('/auth/login')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'Login berhasil',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-25T10:00:00+07:00',
+              },
+              'data': <String, dynamic>{
+                'token': 'restart_test_token',
+                'user': <String, dynamic>{
+                  'id': 1,
+                  'name': 'Budi Santoso',
+                  'email': 'customer1@kopikita.test',
+                  'phone_number': '081234567890',
+                  'role': 'customer',
+                  'outlet_id': null,
+                },
+              },
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/outlets')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-25T10:00:00+07:00',
+              },
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                  'location_detail': 'Lobby Utara',
+                  'open_time': '07:00:00',
+                  'close_time': '17:00:00',
+                  'is_open_now': true,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-25T10:00:00+07:00',
+              },
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'slug': 'kopi-susu',
+                  'name': 'Kopi Susu',
+                  'icon': 'coffee',
+                  'sort_order': 1,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (request.method == 'GET' && path.endsWith('/orders')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-25T10:00:00+07:00',
+              },
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 301,
+                  'pickup_code': 'AAA222',
+                  'pickup_date': '2026-11-25',
+                  'status': 'MENUNGGU',
+                  'total_amount': 22000,
+                  'created_at': '2026-11-25T09:00:00+07:00',
+                  'outlet': <String, dynamic>{
+                    'id': 1,
+                    'code': 'OUT-01',
+                    'name': 'KopiKita Sudirman Plaza',
+                  },
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'menu_id': 1,
+                      'menu_name': 'Es Kopi Susu Gula Aren',
+                      'unit_price': 22000,
+                      'quantity': 1,
+                      'subtotal': 22000,
+                    },
+                  ],
+                },
+                <String, dynamic>{
+                  'id': 302,
+                  'pickup_code': 'BBB333',
+                  'pickup_date': '2026-11-25',
+                  'status': 'DIPROSES',
+                  'total_amount': 24000,
+                  'created_at': '2026-11-25T09:15:00+07:00',
+                  'outlet': <String, dynamic>{
+                    'id': 2,
+                    'code': 'OUT-02',
+                    'name': 'KopiKita Kuningan Tower',
+                  },
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'menu_id': 2,
+                      'menu_name': 'Kopi Susu Pandan',
+                      'unit_price': 24000,
+                      'quantity': 1,
+                      'subtotal': 24000,
+                    },
+                  ],
+                },
+                <String, dynamic>{
+                  'id': 303,
+                  'pickup_code': 'CCC444',
+                  'pickup_date': '2026-11-25',
+                  'status': 'SIAP_DIAMBIL',
+                  'total_amount': 28000,
+                  'created_at': '2026-11-25T09:30:00+07:00',
+                  'outlet': <String, dynamic>{
+                    'id': 3,
+                    'code': 'OUT-03',
+                    'name': 'KopiKita SCBD Hub',
+                  },
+                  'items': <Map<String, dynamic>>[
+                    <String, dynamic>{
+                      'menu_id': 12,
+                      'menu_name': 'Smoked Beef & Cheese Sandwich',
+                      'unit_price': 28000,
+                      'quantity': 1,
+                      'subtotal': 28000,
+                    },
+                  ],
+                },
+                <String, dynamic>{
+                  'id': 304,
+                  'pickup_code': 'DDD555',
+                  'pickup_date': '2026-11-25',
+                  'status': 'SELESAI',
+                  'total_amount': 20000,
+                  'created_at': '2026-11-25T08:00:00+07:00',
+                  'outlet': <String, dynamic>{
+                    'id': 1,
+                    'code': 'OUT-01',
+                    'name': 'KopiKita Sudirman Plaza',
+                  },
+                  'items': const <Map<String, dynamic>>[],
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('Not found', 404);
+      });
+
+      final harness = await _createAuthenticatedHarness(
+        useMockApi: false,
+        httpClient: mockHttpClient,
+      );
+
+      await tester.pumpWidget(
+        KopiKitaApp(
+          authController: harness.authController,
+          catalogController: harness.catalogController,
+          cartController: harness.cartController,
+          orderController: harness.orderController,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('active_orders_section')), findsOneWidget);
+      expect(find.text('3 Aktif'), findsOneWidget);
+      expect(find.byKey(const Key('active_order_card_301')), findsOneWidget);
+      expect(find.byKey(const Key('active_order_card_302')), findsOneWidget);
+      expect(find.byKey(const Key('active_order_card_303')), findsOneWidget);
+      expect(find.byKey(const Key('active_order_card_304')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // Verify Dark Mode renders cleanly without overflow.
+      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      await tester.pumpAndSettle();
+      expect(harness.authController.themeMode, ThemeMode.dark);
+      expect(tester.takeException(), isNull);
+
+      harness.dispose();
+    });
+
+    testWidgets(
+        'OUTLET_CLOSED scenario keeps cart closed even when GET /outlets returns open, and editing customer_note clears error banner',
+        (WidgetTester tester) async {
+      final harness = await _createAuthenticatedHarness();
+
+      await tester.pumpWidget(
+        KopiKitaApp(
+          authController: harness.authController,
+          catalogController: harness.catalogController,
+          cartController: harness.cartController,
+          orderController: harness.orderController,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('outlet_card_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu_add_button_1')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('floating_cart_bar')));
+      await tester.pumpAndSettle();
+
+      // Scenario triggers OUTLET_CLOSED while GET /outlets still reports open.
+      harness.config.mockScenario = 'OUTLET_CLOSED';
+
+      await tester.tap(find.byKey(const Key('cart_checkout_button')));
+      await tester.pumpAndSettle();
+
+      expect(harness.cartController.isOutletOpen, isFalse);
+      expect(
+        find.byKey(const Key('cart_checkout_error_banner')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('cart_outlet_closed_banner')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.byKey(const Key('cart_checkout_button')))
+            .onPressed,
+        isNull,
+      );
+
+      // Editing customer_note clears CheckoutErrorBanner cleanly.
+      await tester.ensureVisible(
+        find.byKey(const Key('cart_customer_note_field')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('cart_customer_note_field')),
+        'Tanpa gula',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('cart_checkout_error_banner')),
+        findsNothing,
+      );
 
       harness.dispose();
     });

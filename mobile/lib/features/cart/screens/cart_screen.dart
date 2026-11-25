@@ -26,6 +26,7 @@ class CartScreen extends StatefulWidget {
     required this.cartController,
     required this.orderController,
     this.fallbackOutlet,
+    this.openedFromHome = false,
     this.onCheckoutPressed,
   });
 
@@ -34,6 +35,7 @@ class CartScreen extends StatefulWidget {
   final CartController cartController;
   final OrderController orderController;
   final OutletModel? fallbackOutlet;
+  final bool openedFromHome;
   final VoidCallback? onCheckoutPressed;
 
   @override
@@ -183,6 +185,12 @@ class _CartScreenState extends State<CartScreen> {
             authController: widget.authController,
             order: createdOrder,
             showOrderCreatedBanner: true,
+            backButtonLabel: widget.openedFromHome
+                ? 'Kembali ke Beranda'
+                : 'Kembali ke Katalog',
+            backButtonIcon: widget.openedFromHome
+                ? PhosphorIconsRegular.storefront
+                : PhosphorIconsRegular.coffee,
           ),
         ),
       );
@@ -480,8 +488,12 @@ class _CartScreenState extends State<CartScreen> {
         _CustomerNoteCard(
           noteController: _noteController,
           noteLength: note.length,
-          onChanged: cart.setCustomerNote,
+          onChanged: (value) {
+            widget.orderController.clearCheckoutError();
+            cart.setCustomerNote(value);
+          },
           onClear: () {
+            widget.orderController.clearCheckoutError();
             _noteController.clear();
             cart.setCustomerNote('');
           },
