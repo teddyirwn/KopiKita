@@ -71,8 +71,8 @@ const MenuMasterPage = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4">
-        <label className="min-w-0 flex-1">
+      <div className="flex items-center gap-4 sm:justify-between">
+        <label className="min-w-0 flex-1 sm:w-40 sm:flex-none">
           <span className="sr-only">Filter kategori</span>
           <select
             className="select select-sm w-full"
