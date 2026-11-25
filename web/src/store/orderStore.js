@@ -94,10 +94,16 @@ export const useOrderStore = create((set, get) => ({
 
   // FE-03: aksi terkunci (BR-02) + konflik status (BR-01). Sukses maupun gagal
   // selalu menyegarkan antrean supaya kartu basi tidak bisa diklik ulang.
-  setOrderStatus: async (orderId, status) => {
+  setOrderStatus: async (orderId, status, cancelReason) => {
+    const { outletId } = get();
     set({ pendingOrderId: orderId });
     try {
-      const data = await updateOrderStatus(orderId, status);
+      const data = await updateOrderStatus(
+        orderId,
+        outletId,
+        status,
+        cancelReason,
+      );
       await get().loadOrders();
       return { ok: true, message: data.message ?? "Status pesanan diperbarui." };
     } catch (error) {

@@ -41,7 +41,7 @@ const AppSidebar = ({ open, onClose }) => {
   return (
     <aside
       id="app-sidebar"
-      className={`fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-base-300 bg-base-100 p-4 transition-transform duration-200 lg:static lg:z-auto lg:w-60 lg:translate-x-0 lg:visible ${
+      className={`fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-base-300 bg-base-100 p-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-svh lg:w-60 lg:translate-x-0 lg:visible ${
         open ? "visible translate-x-0" : "invisible -translate-x-full"
       }`}
     >
@@ -101,7 +101,7 @@ const AppSidebar = ({ open, onClose }) => {
         <button
           type="button"
           onClick={handleLogout}
-          className="btn btn-secondary btn-sm w-full"
+          className="btn btn-error btn-sm w-full"
         >
           <LogOut aria-hidden="true" size={16} />
           Keluar

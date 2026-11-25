@@ -9,12 +9,12 @@ const OutletPicker = () => {
   if (outlets.length === 0) return null;
 
   return (
-    <label className="ml-auto">
+    <label className="min-w-0 flex-1 md:flex-none">
       <span className="sr-only">
         {isBarista ? "Outlet penugasan" : "Outlet aktif"}
       </span>
       <select
-        className="select select-sm max-w-64"
+        className="select select-sm w-full md:w-auto pr-10"
         value={outletId ?? ""}
         disabled={isBarista} // barista terkunci ke outlet penugasannya (RBAC)
         onChange={(event) => setOutletId(Number(event.target.value))}

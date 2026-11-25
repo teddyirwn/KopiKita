@@ -771,8 +771,16 @@ if ($method === 'POST' && preg_match('#^/api/v1/orders/(\d+)/cancel$#', $path, $
         ]);
     }
 
+    // Kontrak backend: cancel_reason wajib, min 5 karakter.
+    $cancelReason = trim((string) ($body['cancel_reason'] ?? ''));
+    if (mb_strlen($cancelReason) < 5) {
+        respondError('VALIDATION_ERROR', 'cancel_reason wajib diisi minimal 5 karakter.', 422, [
+            'fields' => ['cancel_reason' => 'Alasan pembatalan wajib diisi minimal 5 karakter.'],
+        ]);
+    }
+
     $state['orders'][$index]['status'] = STATUS_DIBATALKAN;
-    $state['orders'][$index]['cancel_reason'] = limitText(isset($body['reason']) ? (string) $body['reason'] : null) ?? 'Dibatalkan pelanggan';
+    $state['orders'][$index]['cancel_reason'] = limitText($cancelReason);
     $state['orders'][$index]['cancelled_at'] = serverTime();
     saveState($state);
 
@@ -789,23 +797,30 @@ if ($method === 'GET' && preg_match('#^/api/v1/admin/outlets/(\d+)/orders$#', $p
         respondError('RESOURCE_NOT_FOUND', 'Outlet tidak ditemukan', 404);
     }
 
-    $statusFilter = strtoupper(queryString('status'));
-    $codeFilter = strtoupper(queryString('pickup_code'));
-
-    if ($statusFilter !== '' && !in_array($statusFilter, ORDER_STATUSES, true)) {
-        respondError('VALIDATION_ERROR', "Status '{$statusFilter}' tidak dikenal.", 422, [
+    // Kontrak backend: ?status= berisi daftar status dipisah koma, ?date=today|YYYY-MM-DD.
+    $statusFilter = array_values(array_filter(array_map('trim', explode(',', strtoupper(queryString('status'))))));
+    if ($statusFilter !== [] && array_diff($statusFilter, ORDER_STATUSES) !== []) {
+        respondError('VALIDATION_ERROR', "Status '" . implode(',', $statusFilter) . "' tidak dikenal.", 422, [
             'allowed_statuses' => ORDER_STATUSES,
         ]);
     }
+    $codeFilter = strtoupper(queryString('pickup_code'));
+    $dateFilter = queryString('date');
+    if ($dateFilter === 'today') {
+        $dateFilter = date('Y-m-d');
+    }
 
-    $filtered = array_values(array_filter($state['orders'], static function (array $order) use ($outletId, $statusFilter, $codeFilter): bool {
+    $filtered = array_values(array_filter($state['orders'], static function (array $order) use ($outletId, $statusFilter, $codeFilter, $dateFilter): bool {
         if ((int) $order['outlet_id'] !== $outletId) {
             return false;
         }
-        if ($statusFilter !== '' && $order['status'] !== $statusFilter) {
+        if ($statusFilter !== [] && !in_array($order['status'], $statusFilter, true)) {
             return false;
         }
         if ($codeFilter !== '' && !str_contains(strtoupper((string) $order['pickup_code']), $codeFilter)) {
+            return false;
+        }
+        if ($dateFilter !== '' && ($order['pickup_date'] ?? '') !== $dateFilter) {
             return false;
         }
         return true;
@@ -814,10 +829,11 @@ if ($method === 'GET' && preg_match('#^/api/v1/admin/outlets/(\d+)/orders$#', $p
     respondSuccess($filtered, 'Daftar antrean pesanan outlet berhasil dimuat');
 }
 
-if ($method === 'PATCH' && preg_match('#^/api/v1/admin/orders/(\d+)/status$#', $path, $matches) === 1) {
-    $index = findOrderIndex($state, (int) $matches[1]);
-    if ($index === null) {
-        respondError('RESOURCE_NOT_FOUND', 'Pesanan tidak ditemukan', 404);
+if ($method === 'PATCH' && preg_match('#^/api/v1/admin/outlets/(\d+)/orders/(\d+)/status$#', $path, $matches) === 1) {
+    $outletId = (int) $matches[1];
+    $index = findOrderIndex($state, (int) $matches[2]);
+    if ($index === null || (int) $state['orders'][$index]['outlet_id'] !== $outletId) {
+        respondError('RESOURCE_NOT_FOUND', 'Pesanan tidak ditemukan pada outlet ini.', 404);
     }
 
     $targetStatus = strtoupper(trim((string) ($body['status'] ?? '')));
@@ -840,13 +856,19 @@ if ($method === 'PATCH' && preg_match('#^/api/v1/admin/orders/(\d+)/status$#', $
         ]);
     }
 
+    // Kontrak backend: DIBATALKAN wajib cancel_reason (min 5 karakter), bukan diisi otomatis.
+    $cancelReason = trim((string) ($body['cancel_reason'] ?? ''));
+    if ($targetStatus === STATUS_DIBATALKAN && mb_strlen($cancelReason) < 5) {
+        respondError('VALIDATION_ERROR', 'cancel_reason wajib diisi minimal 5 karakter.', 422, [
+            'fields' => ['cancel_reason' => 'Alasan pembatalan wajib diisi minimal 5 karakter.'],
+        ]);
+    }
+
     $state['orders'][$index]['status'] = $targetStatus;
     $state['orders'][$index]['updated_at'] = serverTime();
 
-    // Konsisten dengan endpoint cancel: batalkan lewat PATCH juga mengisi alasan & waktu.
     if ($targetStatus === STATUS_DIBATALKAN) {
-        $state['orders'][$index]['cancel_reason'] = limitText(isset($body['reason']) ? (string) $body['reason'] : null)
-            ?? 'Dibatalkan oleh barista/admin';
+        $state['orders'][$index]['cancel_reason'] = limitText($cancelReason);
         $state['orders'][$index]['cancelled_at'] = serverTime();
     }
 

@@ -59,13 +59,13 @@ const QueueBoardPage = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="tabs tabs-box">
+        <div role="tablist" className="tabs tabs-box w-full md:w-auto">
           <button
             type="button"
             role="tab"
             aria-selected={view === "queue"}
             onClick={() => setView("queue")}
-            className={`tab gap-1.5 ${view === "queue" ? "tab-active" : ""}`}
+            className={`tab flex-1 gap-1.5 md:flex-none ${view === "queue" ? "tab-active" : ""}`}
           >
             <LayoutGrid aria-hidden="true" size={14} />
             Antrean
@@ -75,14 +75,14 @@ const QueueBoardPage = () => {
             role="tab"
             aria-selected={view === "history"}
             onClick={() => setView("history")}
-            className={`tab gap-1.5 ${view === "history" ? "tab-active" : ""}`}
+            className={`tab flex-1 gap-1.5 md:flex-none ${view === "history" ? "tab-active" : ""}`}
           >
             <History aria-hidden="true" size={14} />
             Riwayat Hari Ini
           </button>
         </div>
 
-        <div className="relative w-full max-w-xs">
+        <div className="relative w-full md:max-w-xs">
           <Search
             aria-hidden="true"
             size={16}
@@ -94,7 +94,7 @@ const QueueBoardPage = () => {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari kode pengambilan / nama"
             aria-label="Cari kode pengambilan atau nama pelanggan"
-            className="input w-full pl-9"
+            className="input w-full"
           />
         </div>
       </div>
