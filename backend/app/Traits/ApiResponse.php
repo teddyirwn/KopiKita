@@ -2,6 +2,7 @@
 
 namespace App\Traits;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 
 trait ApiResponse
@@ -33,5 +34,23 @@ trait ApiResponse
             'success' => false,
             'error' => $error,
         ], $status);
+    }
+
+    protected function successPaginated(mixed $data, string $message, LengthAwarePaginator $paginator): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => $message,
+            'meta' => [
+                'server_time' => now('Asia/Jakarta')->toIso8601String(),
+                'pagination' => [
+                    'current_page' => $paginator->currentPage(),
+                    'per_page' => $paginator->perPage(),
+                    'total' => $paginator->total(),
+                    'last_page' => $paginator->lastPage(),
+                ],
+            ],
+            'data' => $data,
+        ], 200);
     }
 }

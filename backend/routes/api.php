@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\MenuController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Api\V1\Admin\OutletController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
@@ -42,11 +44,21 @@ Route::prefix('v1')->group(function () {
             // BR-04: Toggle stok per outlet
             Route::patch('/outlets/{outletId}/menus/{menuId}/availability', [MenuController::class, 'updateAvailability']);
 
-            // BR-05: CRUD Master Menu (Khusus Admin)
+            // Route ADMIN
             Route::middleware('role:admin')->group(function () {
                 Route::post('/menus', [MenuController::class, 'store']);
                 Route::put('/menus/{menuId}', [MenuController::class, 'update']);
                 Route::delete('/menus/{menuId}', [MenuController::class, 'destroy']);
+
+                Route::get('/outlets', [OutletController::class, 'index']);
+                Route::get('/outlets/{outletId}', [OutletController::class, 'show']);
+                Route::post('/outlets', [OutletController::class, 'store']);
+                Route::put('/outlets/{outletId}', [OutletController::class, 'update']);
+                Route::delete('/outlets/{outletId}', [OutletController::class, 'destroy']);
+
+                Route::post('/categories', [CategoryController::class, 'store']);
+                Route::put('/categories/{categoryId}', [CategoryController::class, 'update']);
+                Route::delete('/categories/{categoryId}', [CategoryController::class, 'destroy']);
             });
         });
     });
