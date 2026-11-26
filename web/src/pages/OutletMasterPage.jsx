@@ -17,8 +17,8 @@ const errorMessage = (error, fallback) => {
   );
 };
 
-const initialForm = (outlet) => ({
-  code: outlet?.code ?? "",
+const initialForm = (outlet, nextCode = "") => ({
+  code: outlet?.code ?? nextCode,
   name: outlet?.name ?? "",
   location_detail: outlet?.location_detail ?? "",
   open_time: outlet?.open_time?.slice(0, 5) ?? "",
@@ -27,8 +27,8 @@ const initialForm = (outlet) => ({
 });
 
 // FR-W07: form tambah/ubah outlet admin (daisyui <dialog>).
-const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
-  const [form, setForm] = useState(() => initialForm(outlet));
+const OutletFormDialog = ({ outlet, nextCode, pending, onClose, onSubmit }) => {
+  const [form, setForm] = useState(() => initialForm(outlet, nextCode));
   const [clientError, setClientError] = useState("");
 
   const dialogRef = useCallback((node) => {
@@ -79,6 +79,8 @@ const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
                 maxLength={20}
                 value={form.code}
                 onChange={setField("code")}
+                readOnly={Boolean(outlet)}
+                placeholder="contoh: OUT-01"
                 className="input w-full font-mono"
               />
             </label>
@@ -90,6 +92,7 @@ const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
                 maxLength={100}
                 value={form.name}
                 onChange={setField("name")}
+                placeholder="contoh: KopiKita Cabang Melati"
                 className="input w-full"
               />
             </label>
@@ -102,6 +105,7 @@ const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
               maxLength={255}
               value={form.location_detail}
               onChange={setField("location_detail")}
+              placeholder="contoh: Jl. Melati No. 12, Bandung"
               className="input w-full"
             />
           </label>
@@ -143,7 +147,7 @@ const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              className="toggle toggle-sm"
+              className="toggle toggle-sm toggle-success"
               checked={form.is_active}
               onChange={(event) =>
                 setForm((prev) => ({
@@ -155,17 +159,11 @@ const OutletFormDialog = ({ outlet, pending, onClose, onSubmit }) => {
             Outlet aktif
           </label>
 
-          {/* Catatan dampak sesuai PRD FR-W07 */}
-          {!outlet && (
-            <p className="alert text-xs">
-              Semua menu akan otomatis terdaftar di outlet ini dengan status
-              Tersedia.
-            </p>
-          )}
-          {!form.is_active && (
+          {/* FR-W07: peringatan dampak hanya saat mengubah outlet */}
+          {outlet && !form.is_active && (
             <p className="alert alert-warning text-xs">
-              Outlet tidak muncul di aplikasi pelanggan dan tidak menerima
-              pesanan baru; pesanan berjalan tetap bisa diselesaikan.
+              Outlet tidak muncul di aplikasi pelanggan dan tidak bisa menerima
+              pesanan baru.
             </p>
           )}
 
@@ -248,43 +246,31 @@ const OutletMasterPage = () => {
     }
   };
 
+  // shortcut: nomor urut dari total outlet; bentrok hanya jika ada kode yang dihapus.
+  const nextCode = `OUT-${String((pagination?.total ?? 0) + 1).padStart(2, "0")}`;
+
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2">
-          <div className="relative w-full sm:w-[280px]">
-            <Search
-              aria-hidden="true"
-              size={16}
-              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base-content/50"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Cari nama atau kode"
-              aria-label="Cari outlet"
-              className="input input-sm w-full pl-9"
-            />
-          </div>
-
-          <label className="w-full sm:w-44">
-            <span className="sr-only">Filter status</span>
-            <select
-              className="select select-sm w-full"
-              value={filters.isActive}
-              onChange={(event) => setFilter("isActive", event.target.value)}
-            >
-              <option value="">Semua status</option>
-              <option value="true">Aktif</option>
-              <option value="false">Nonaktif</option>
-            </select>
-          </label>
+      <div className="flex items-center gap-2 sm:justify-between">
+        <div className="relative w-full flex-1 sm:w-[250px] sm:flex-none">
+          <Search
+            aria-hidden="true"
+            size={16}
+            className="pointer-events-none absolute w-full top-1/2 left-3 -translate-y-1/2 text-base-content/50"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Cari nama atau kode outlet"
+            aria-label="Cari outlet"
+            className="input input-sm w-full"
+          />
         </div>
 
         <button
           type="button"
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary btn-sm shrink-0"
           onClick={() => setEditing({ outlet: null })}
         >
           <Plus aria-hidden="true" size={16} />
@@ -299,7 +285,7 @@ const OutletMasterPage = () => {
       )}
 
       <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
-        <table className="table">
+        <table className="table whitespace-nowrap">
           <thead>
             <tr>
               <th scope="col">Outlet</th>
@@ -341,9 +327,6 @@ const OutletMasterPage = () => {
                       }`}
                     >
                       {outlet.is_active ? "Aktif" : "Nonaktif"}
-                    </span>{" "}
-                    <span className="text-xs text-base-content/50">
-                      ({outlet.is_open_now ? "buka" : "tutup"} sekarang)
                     </span>
                   </td>
                   <td className="text-right whitespace-nowrap">
@@ -380,6 +363,7 @@ const OutletMasterPage = () => {
       {editing && (
         <OutletFormDialog
           outlet={editing.outlet}
+          nextCode={nextCode}
           pending={pendingId === (editing.outlet?.id ?? "new")}
           onClose={() => setEditing(null)}
           onSubmit={handleSave}

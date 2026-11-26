@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Coffee, LoaderCircle, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { filterMenus } from "../store/menuSelectors";
+import OutletPicker from "../components/OutletPicker";
 import { useMenuStore } from "../store/menuStore";
 import { useOrderStore } from "../store/orderStore";
 import { formatRupiah } from "../utils/format";
@@ -51,25 +52,31 @@ const MenuStockPage = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap flex-col justify-between sm:flex-row items-center gap-2">
-        <label className="w-full sm:w-40">
-          <span className="sr-only">Filter kategori</span>
-          <select
-            className="select select-sm w-full"
-            value={categoryId ?? ""}
-            onChange={(event) =>
-              setCategoryId(
-                event.target.value ? Number(event.target.value) : null,
-              )
-            }
-          >
-            <option value="">Semua kategori</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
+            <OutletPicker />
+          </div>
+
+          <label className="min-w-0 flex-1 sm:w-40 sm:flex-none">
+            <span className="sr-only">Filter kategori</span>
+            <select
+              className="select select-sm w-full"
+              value={categoryId ?? ""}
+              onChange={(event) =>
+                setCategoryId(
+                  event.target.value ? Number(event.target.value) : null,
+                )
+              }
+            >
+              <option value="">Semua kategori</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
 
         <div className="relative w-full sm:w-[320px]">
           <Search

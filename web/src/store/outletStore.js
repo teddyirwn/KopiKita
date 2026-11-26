@@ -6,10 +6,10 @@ import {
   updateOutlet,
 } from "../services/outletService";
 
-const INITIAL_FILTERS = { search: "", isActive: "", page: 1 };
+const INITIAL_FILTERS = { search: "", page: 1 };
 let latestRequest = 0;
 
-// FE-06: state halaman Master Outlet (pencarian, filter status, paginasi).
+// FE-06: state halaman Master Outlet (pencarian, paginasi).
 export const useOutletStore = create((set, get) => ({
   outlets: [],
   pagination: null,
@@ -37,7 +37,6 @@ export const useOutletStore = create((set, get) => ({
     try {
       const { outlets, pagination } = await listOutlets({
         search: filters.search || undefined,
-        is_active: filters.isActive === "" ? undefined : filters.isActive,
         page: filters.page,
         per_page: 15,
       });

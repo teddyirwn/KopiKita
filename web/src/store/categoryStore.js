@@ -61,6 +61,26 @@ export const useCategoryStore = create((set, get) => ({
     }
   },
 
+  // Tukar sort_order dua kategori + simpan perubahan field sumber sekaligus.
+  // shortcut: dua PUT tidak atomik; bila PUT kedua gagal, urutan pulih saat dicoba ulang.
+  moveCategory: async (categoryId, targetId, payload) => {
+    const { categories } = get();
+    const source = categories.find((category) => category.id === categoryId);
+    const target = categories.find((category) => category.id === targetId);
+
+    set({ pendingId: categoryId });
+    try {
+      await updateCategory(categoryId, {
+        ...payload,
+        sort_order: target.sort_order,
+      });
+      await updateCategory(targetId, { sort_order: source.sort_order });
+      await get().loadCategories();
+    } finally {
+      set({ pendingId: null });
+    }
+  },
+
   removeCategory: async (categoryId) => {
     set({ pendingId: categoryId });
     try {

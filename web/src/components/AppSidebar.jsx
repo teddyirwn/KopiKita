@@ -1,6 +1,5 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
-  Coffee,
   LayoutGrid,
   LogOut,
   Package,
@@ -20,13 +19,23 @@ const NAV_ITEMS = [
   { to: "/stok-menu", label: "Stok Menu Outlet", icon: Package },
   {
     to: "/master-menu",
-    label: "Master Menu",
+    label: "Manajemen Menu",
     icon: Settings,
     adminOnly: true,
   },
-  { to: "/master-outlet", label: "Outlet", icon: Store, adminOnly: true },
-  { to: "/master-pengguna", label: "Pengguna", icon: Users, adminOnly: true },
-  { to: "/master-kategori", label: "Kategori", icon: Tags, adminOnly: true },
+  { to: "/master-outlet", label: "Manajemen Outlet", icon: Store, adminOnly: true },
+  {
+    to: "/master-pengguna",
+    label: "Manajemen Pengguna",
+    icon: Users,
+    adminOnly: true,
+  },
+  {
+    to: "/master-kategori",
+    label: "Manajemen Kategori",
+    icon: Tags,
+    adminOnly: true,
+  },
 ];
 
 const AppSidebar = ({ open, onClose }) => {
@@ -47,20 +56,17 @@ const AppSidebar = ({ open, onClose }) => {
   return (
     <aside
       id="app-sidebar"
-      className={`fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-base-300 bg-base-100 p-4 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-svh lg:w-60 lg:translate-x-0 lg:visible ${
+      className={`fixed inset-y-0 left-0 z-30 flex w-64 shrink-0 flex-col gap-4 overflow-y-auto border-r border-base-300 bg-base-100 p-4 pt-0 transition-transform duration-200 lg:sticky lg:top-0 lg:z-auto lg:h-svh lg:w-60 lg:translate-x-0 lg:visible ${
         open ? "visible translate-x-0" : "invisible -translate-x-full"
       }`}
     >
-      <div className="flex items-center gap-2">
-        <span className="flex size-9 items-center justify-center rounded-md bg-primary text-primary-content">
-          <Coffee aria-hidden="true" size={20} />
-        </span>
-        <div>
-          <p className="font-display text-lg leading-none font-bold">KopiKita</p>
-          <p className="mt-1 text-xs font-semibold text-base-content/60">
-            Dashboard Staf
-          </p>
-        </div>
+      <div className="-mx-4 flex h-14 items-center gap-2 border-b border-base-300 px-4">
+        <img
+          src="/logo.png"
+          alt="Logo KopiKita"
+          className="size-6 shrink-0 object-contain"
+        />
+        <p className="font-display text-xl leading-none font-bold">KopiKita</p>
         <button
           type="button"
           onClick={onClose}

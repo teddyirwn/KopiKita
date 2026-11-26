@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Phone } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import toast from "react-hot-toast";
 import CancelOrderDialog from "./CancelOrderDialog";
 import { NEXT_ACTION, canCancel } from "../../store/orderSelectors";
@@ -52,15 +52,6 @@ const OrderCard = ({ order }) => {
     setConfirmCancel(false);
   };
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(phone);
-      toast.success(`Nomor HP ${customerName} disalin.`);
-    } catch {
-      toast.error("Gagal menyalin nomor HP.");
-    }
-  };
-
   return (
     <article className="rounded-md border border-base-300 bg-base-100 p-3 shadow-[var(--kk-shadow-card)]">
       <div className="flex items-start justify-between gap-2">
@@ -80,27 +71,18 @@ const OrderCard = ({ order }) => {
         Masuk {formatTime(order.created_at)}
       </p>
 
-      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-base-300 pt-2 text-sm">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-base-300 pt-2 text-sm">
         <span className="font-semibold text-base-content">{customerName}</span>
         {phone && (
-          <>
-            <a
-              href={`tel:${phone}`}
-              className="link inline-flex items-center gap-1 font-mono text-xs text-secondary"
-            >
-              <Phone aria-hidden="true" size={14} />
-              {phone}
-            </a>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="btn btn-ghost btn-xs"
-              aria-label={`Salin nomor HP ${customerName}`}
-            >
-              <Copy aria-hidden="true" size={14} />
-              Salin
-            </button>
-          </>
+          <a
+            href={`https://wa.me/${phone.replace(/\D/g, "").replace(/^0/, "62")}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="link inline-flex items-center gap-1 font-mono text-xs text-secondary"
+          >
+            <MessageCircle aria-hidden="true" size={14} />
+            {phone}
+          </a>
         )}
       </div>
 

@@ -28,12 +28,15 @@ const initialForm = (user) => ({
   name: user?.name ?? "",
   email: user?.email ?? "",
   phone_number: user?.phone_number ?? "",
-  password: "",
   outlet_id: String(user?.outlet_id ?? ""),
   is_active: user ? user.is_active : true,
 });
 
-// FR-W08: form tambah/ubah barista. Password kosong = tidak diganti saat edit.
+// Kata sandi default untuk akun yang dibuat admin; diubah sendiri oleh user
+// lewat alur ganti/lupa password.
+const DEFAULT_PASSWORD = "12345678";
+
+// FR-W08: form tambah/ubah barista. Password dibuat default oleh admin.
 const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
   const [form, setForm] = useState(() => initialForm(user));
 
@@ -44,11 +47,10 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
   const setField = (key) => (event) =>
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
-  // Password/outlet/status berubah -> token barista dicabut oleh backend.
+  // Outlet/status berubah -> token barista dicabut oleh backend.
   const willRevoke =
     user &&
-    (form.password !== "" ||
-      Number(form.outlet_id) !== user.outlet_id ||
+    (Number(form.outlet_id) !== user.outlet_id ||
       form.is_active !== user.is_active);
 
   const handleSubmit = (event) => {
@@ -57,7 +59,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
       name: form.name.trim(),
       email: form.email.trim(),
       phone_number: form.phone_number.trim() || null,
-      ...(form.password ? { password: form.password } : {}),
+      ...(!user ? { password: DEFAULT_PASSWORD } : {}),
       outlet_id: Number(form.outlet_id),
       is_active: form.is_active,
     });
@@ -90,6 +92,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
                 maxLength={100}
                 value={form.name}
                 onChange={setField("name")}
+                placeholder="contoh: Budi Santoso"
                 className="input w-full"
               />
             </label>
@@ -102,6 +105,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
                 maxLength={150}
                 value={form.email}
                 onChange={setField("email")}
+                placeholder="nama@kopikita.id"
                 className="input w-full"
               />
             </label>
@@ -146,22 +150,6 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
             </label>
           </div>
 
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold">
-              {user ? "Password baru (opsional)" : "Password"}
-            </span>
-            <input
-              required={!user}
-              type="password"
-              minLength={8}
-              autoComplete="new-password"
-              value={form.password}
-              onChange={setField("password")}
-              className="input w-full"
-              placeholder={user ? "Kosongkan jika tidak diganti" : ""}
-            />
-          </label>
-
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
@@ -179,8 +167,8 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
 
           {willRevoke && (
             <p role="alert" className="alert alert-warning text-xs">
-              Menyimpan password baru, pindah outlet, atau menonaktifkan akun
-              akan membuat barista ini otomatis keluar dari sesinya.
+              Pindah outlet atau menonaktifkan akun akan membuat barista ini
+              otomatis keluar dari sesinya.
             </p>
           )}
 
@@ -287,7 +275,7 @@ const UserMasterPage = () => {
         {isBarista && (
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-primary"
             onClick={() => setEditing({ user: null })}
           >
             <Plus aria-hidden="true" size={16} />
@@ -296,8 +284,8 @@ const UserMasterPage = () => {
         )}
       </div>
 
-      <div className="flex flex-wrap gap-2">
-        <div className="relative w-full sm:w-[280px]">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:order-2 sm:w-[280px]">
           <Search
             aria-hidden="true"
             size={16}
@@ -309,40 +297,42 @@ const UserMasterPage = () => {
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Cari nama, email, atau nomor HP"
             aria-label="Cari pengguna"
-            className="input input-sm w-full pl-9"
+            className="input input-sm w-full"
           />
         </div>
 
-        {isBarista && (
-          <label className="w-full sm:w-52">
-            <span className="sr-only">Filter outlet</span>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {isBarista && (
+            <label className="w-full sm:w-52">
+              <span className="sr-only">Filter outlet</span>
+              <select
+                className="select select-sm w-full"
+                value={filters.outletId}
+                onChange={(event) => setFilter("outletId", event.target.value)}
+              >
+                <option value="">Semua outlet</option>
+                {outlets.map((outlet) => (
+                  <option key={outlet.id} value={outlet.id}>
+                    {outlet.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          <label className="w-full sm:w-44">
+            <span className="sr-only">Filter status</span>
             <select
               className="select select-sm w-full"
-              value={filters.outletId}
-              onChange={(event) => setFilter("outletId", event.target.value)}
+              value={filters.isActive}
+              onChange={(event) => setFilter("isActive", event.target.value)}
             >
-              <option value="">Semua outlet</option>
-              {outlets.map((outlet) => (
-                <option key={outlet.id} value={outlet.id}>
-                  {outlet.name}
-                </option>
-              ))}
+              <option value="">Semua status</option>
+              <option value="true">Aktif</option>
+              <option value="false">Nonaktif</option>
             </select>
           </label>
-        )}
-
-        <label className="w-full sm:w-44">
-          <span className="sr-only">Filter status</span>
-          <select
-            className="select select-sm w-full"
-            value={filters.isActive}
-            onChange={(event) => setFilter("isActive", event.target.value)}
-          >
-            <option value="">Semua status</option>
-            <option value="true">Aktif</option>
-            <option value="false">Nonaktif</option>
-          </select>
-        </label>
+        </div>
       </div>
 
       {error && <p role="alert" className="alert alert-error text-sm">{error}</p>}
@@ -352,7 +342,7 @@ const UserMasterPage = () => {
       )}
 
       <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
-        <table className="table">
+        <table className="table whitespace-nowrap">
           <thead>
             <tr>
               <th scope="col">Nama</th>
@@ -382,9 +372,11 @@ const UserMasterPage = () => {
                   <td className="font-semibold">{user.name}</td>
                   <td>
                     <p className="text-sm">{user.email}</p>
-                    <p className="font-mono text-xs text-base-content/50">
-                      {user.phone_number ?? "—"}
-                    </p>
+                    {user.phone_number && (
+                      <p className="font-mono text-xs text-base-content/50">
+                        {user.phone_number}
+                      </p>
+                    )}
                   </td>
                   {isBarista && (
                     <td className="text-sm">
