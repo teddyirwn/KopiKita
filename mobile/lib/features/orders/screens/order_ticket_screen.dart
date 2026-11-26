@@ -1,20 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../controllers/order_controller.dart';
 import '../models/order_item_model.dart';
 import '../models/order_model.dart';
+import '../models/order_status.dart';
+import '../widgets/cancel_order_dialog.dart';
+import '../widgets/order_status_stepper.dart';
 import '../widgets/pickup_ticket_card.dart';
 
-/// `[MOB-04]` Active pre-order ticket screen displaying the dark 6-character
-/// pickup code card (`DESIGN.md` §6.2) and immutable price-snapshot items (`BR-05`).
-class OrderTicketScreen extends StatelessWidget {
+/// `[MOB-04]` & `[MOB-05]` Active pre-order ticket and live status tracking
+/// screen displaying the dark 6-character pickup code card (`DESIGN.md` §6.2),
+/// 4-stage visual stepper with 5–10s auto-polling (`FR-M06`), immutable
+/// snapshot items (`BR-05`), and `MENUNGGU`-only customer cancellation (`BR-01`).
+class OrderTicketScreen extends StatefulWidget {
   const OrderTicketScreen({
     super.key,
     required this.authController,
     required this.order,
+    this.orderController,
+    this.pollingInterval = const Duration(seconds: 5),
+    this.enableAutoPolling = true,
+    this.refreshOnInit = false,
     this.showOrderCreatedBanner = false,
     this.onCancelPressed,
     this.onBackToCatalog,
@@ -24,6 +36,10 @@ class OrderTicketScreen extends StatelessWidget {
 
   final AuthController authController;
   final OrderModel order;
+  final OrderController? orderController;
+  final Duration pollingInterval;
+  final bool enableAutoPolling;
+  final bool refreshOnInit;
   final bool showOrderCreatedBanner;
   final VoidCallback? onCancelPressed;
   final VoidCallback? onBackToCatalog;
@@ -31,15 +47,226 @@ class OrderTicketScreen extends StatelessWidget {
   final IconData backButtonIcon;
 
   @override
+  State<OrderTicketScreen> createState() => _OrderTicketScreenState();
+}
+
+class _OrderTicketScreenState extends State<OrderTicketScreen>
+    with WidgetsBindingObserver {
+  late OrderModel _fallbackOrder;
+  Timer? _pollingTimer;
+  Future<void>? _inFlightRefresh;
+  bool _isRefreshing = false;
+  bool _isAppResumed = true;
+  String? _feedbackMessage;
+  bool _feedbackIsError = false;
+
+  OrderModel get _resolvedOrder =>
+      widget.orderController?.findOrderById(widget.order.id) ?? _fallbackOrder;
+
+  bool get _isPollingActive =>
+      widget.enableAutoPolling &&
+      widget.orderController != null &&
+      _resolvedOrder.status.isActive;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _fallbackOrder = widget.order;
+    widget.orderController?.addListener(_onOrderControllerChanged);
+    if (widget.refreshOnInit &&
+        widget.orderController != null &&
+        _resolvedOrder.status.isActive) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _resolvedOrder.status.isActive) {
+          unawaited(_refreshOrderDetail(silent: true));
+        }
+      });
+    } else {
+      _scheduleNextPoll();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant OrderTicketScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orderController != widget.orderController) {
+      oldWidget.orderController?.removeListener(_onOrderControllerChanged);
+      widget.orderController?.addListener(_onOrderControllerChanged);
+    }
+    if (oldWidget.order.id != widget.order.id ||
+        widget.orderController == null) {
+      _fallbackOrder = widget.order;
+      if (oldWidget.order.id != widget.order.id) {
+        _feedbackMessage = null;
+      }
+    }
+    if (!_isPollingActive || !_isAppResumed) {
+      _cancelPollingTimer();
+    } else if (_inFlightRefresh == null) {
+      _scheduleNextPoll();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) {
+      return;
+    }
+    _isAppResumed = resumed;
+    if (!resumed) {
+      _cancelPollingTimer();
+      return;
+    }
+    if (_isPollingActive) {
+      unawaited(_refreshOrderDetail(silent: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelPollingTimer();
+    widget.orderController?.removeListener(_onOrderControllerChanged);
+    super.dispose();
+  }
+
+  void _onOrderControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (!_isPollingActive) {
+      _cancelPollingTimer();
+    } else if (_isAppResumed &&
+        _inFlightRefresh == null &&
+        (_pollingTimer == null || !_pollingTimer!.isActive)) {
+      _scheduleNextPoll();
+    }
+  }
+
+  void _cancelPollingTimer() {
+    _pollingTimer?.cancel();
+    _pollingTimer = null;
+  }
+
+  void _scheduleNextPoll() {
+    _cancelPollingTimer();
+    if (!mounted || !_isPollingActive || !_isAppResumed) {
+      return;
+    }
+    _pollingTimer = Timer(widget.pollingInterval, _onPollTimerFired);
+  }
+
+  void _onPollTimerFired() {
+    _pollingTimer = null;
+    if (!mounted || !_isPollingActive || !_isAppResumed) {
+      return;
+    }
+    unawaited(_refreshOrderDetail(silent: true));
+  }
+
+  Future<void> _refreshOrderDetail({bool silent = false}) {
+    final controller = widget.orderController;
+    if (controller == null || !mounted) {
+      return Future<void>.value();
+    }
+
+    // Cancel any pending countdown so manual refreshes and polls never stack timers.
+    _cancelPollingTimer();
+
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+
+    if (!silent) {
+      setState(() {
+        _isRefreshing = true;
+      });
+    }
+
+    final future = _executeRefreshOrderDetail(controller);
+    _inFlightRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshOrderDetail(OrderController controller) async {
+    try {
+      await controller.fetchOrderDetail(_resolvedOrder.id);
+    } finally {
+      _inFlightRefresh = null;
+      if (mounted) {
+        if (_isRefreshing) {
+          setState(() {
+            _isRefreshing = false;
+          });
+        }
+        _scheduleNextPoll();
+      } else {
+        _cancelPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _handleCancelOrder() async {
+    if (widget.onCancelPressed != null) {
+      widget.onCancelPressed!();
+      return;
+    }
+
+    final controller = widget.orderController;
+    final currentOrder = _resolvedOrder;
+    if (controller == null || !currentOrder.status.canCustomerCancel) {
+      return;
+    }
+
+    final reason = await showCancelOrderDialog(
+      context,
+      pickupCode: currentOrder.pickupCode,
+    );
+    if (reason == null || !mounted) {
+      return;
+    }
+
+    _cancelPollingTimer();
+    final result = await controller.cancelOrder(
+      orderId: currentOrder.id,
+      cancelReason: reason,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    setState(() {
+      if (result.order != null) {
+        _fallbackOrder = result.order!;
+      }
+      _feedbackMessage = result.message;
+      _feedbackIsError = !result.isSuccess;
+    });
+    _scheduleNextPoll();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final listenables = <Listenable>[
+      widget.authController,
+      if (widget.orderController != null) widget.orderController!,
+    ];
+
     return ListenableBuilder(
-      listenable: authController,
+      listenable: Listenable.merge(listenables),
       builder: (context, _) {
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
         final statusColors = theme.extension<KopiKitaStatusColors>()!;
         final isDark = theme.brightness == Brightness.dark;
         final platformBrightness = MediaQuery.platformBrightnessOf(context);
+        final order = _resolvedOrder;
+        final isCancelling =
+            widget.orderController?.isCancellingOrder(order.id) ?? false;
+        final canShowCancelButton = order.status.canCustomerCancel &&
+            (widget.onCancelPressed != null || widget.orderController != null);
 
         return Scaffold(
           key: const Key('order_ticket_screen'),
@@ -52,13 +279,30 @@ class OrderTicketScreen extends StatelessWidget {
             ),
             title: const Text('Tiket Pesanan'),
             actions: <Widget>[
+              if (widget.orderController != null)
+                IconButton(
+                  key: const Key('order_ticket_refresh_button'),
+                  tooltip: 'Segarkan status pesanan',
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: _isRefreshing ? null : _refreshOrderDetail,
+                  icon: _isRefreshing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(PhosphorIconsRegular.arrowClockwise),
+                ),
               IconButton(
                 tooltip: isDark
                     ? 'Beralih ke Mode Terang'
                     : 'Beralih ke Mode Gelap',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () =>
-                    authController.toggleThemeMode(platformBrightness),
+                    widget.authController.toggleThemeMode(platformBrightness),
                 icon: Icon(
                   isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
                 ),
@@ -67,59 +311,103 @@ class OrderTicketScreen extends StatelessWidget {
             ],
           ),
           body: SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (showOrderCreatedBanner) ...<Widget>[
-                        _OrderCreatedBanner(style: statusColors.siapDiambil),
+            child: RefreshIndicator(
+              onRefresh: _refreshOrderDetail,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 720),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        if (widget.showOrderCreatedBanner &&
+                            order.status == OrderStatus.menunggu) ...<Widget>[
+                          _OrderCreatedBanner(style: statusColors.siapDiambil),
+                          const SizedBox(height: 14),
+                        ],
+                        if (_feedbackMessage != null) ...<Widget>[
+                          _OrderFeedbackBanner(
+                            message: _feedbackMessage!,
+                            style: _feedbackIsError
+                                ? statusColors.dibatalkan
+                                : statusColors.selesai,
+                            isError: _feedbackIsError,
+                            onDismiss: () {
+                              setState(() {
+                                _feedbackMessage = null;
+                              });
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        PickupTicketCard(order: order),
                         const SizedBox(height: 14),
-                      ],
-                      PickupTicketCard(order: order),
-                      const SizedBox(height: 14),
-                      _TicketOutletCard(outlet: order.outlet),
-                      const SizedBox(height: 14),
-                      _TicketItemsSummaryCard(
-                        order: order,
-                        colorScheme: colorScheme,
-                      ),
-                      if (order.status.canCustomerCancel &&
-                          onCancelPressed != null) ...<Widget>[
+                        OrderStatusStepper(
+                          order: order,
+                          isAutoPolling: _isPollingActive,
+                          isRefreshing: _isRefreshing,
+                          pollingIntervalSeconds:
+                              widget.pollingInterval.inSeconds,
+                        ),
                         const SizedBox(height: 14),
-                        OutlinedButton.icon(
-                          key: const Key('order_ticket_cancel_button'),
-                          onPressed: onCancelPressed,
-                          style: OutlinedButton.styleFrom(
-                            minimumSize: const Size(double.infinity, 48),
-                            foregroundColor: statusColors.dibatalkan.foreground,
-                            side: BorderSide(
-                              color: statusColors.dibatalkan.border,
+                        _TicketOutletCard(outlet: order.outlet),
+                        const SizedBox(height: 14),
+                        _TicketItemsSummaryCard(
+                          order: order,
+                          colorScheme: colorScheme,
+                        ),
+                        if (canShowCancelButton) ...<Widget>[
+                          const SizedBox(height: 14),
+                          OutlinedButton.icon(
+                            key: const Key('order_ticket_cancel_button'),
+                            onPressed: isCancelling ? null : _handleCancelOrder,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(double.infinity, 48),
+                              foregroundColor:
+                                  statusColors.dibatalkan.foreground,
+                              side: BorderSide(
+                                color: statusColors.dibatalkan.border,
+                              ),
+                            ),
+                            icon: isCancelling
+                                ? SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: statusColors.dibatalkan.foreground,
+                                    ),
+                                  )
+                                : const ExcludeSemantics(
+                                    child: Icon(
+                                      PhosphorIconsRegular.xCircle,
+                                      size: 18,
+                                    ),
+                                  ),
+                            label: Text(
+                              isCancelling
+                                  ? 'Membatalkan Pesanan...'
+                                  : 'Batalkan Pesanan',
                             ),
                           ),
-                          icon: const ExcludeSemantics(
-                            child: Icon(PhosphorIconsRegular.xCircle, size: 18),
+                        ],
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          key: const Key('order_ticket_back_to_catalog_button'),
+                          onPressed: widget.onBackToCatalog ??
+                              () => Navigator.of(context).pop(),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(double.infinity, 48),
                           ),
-                          label: const Text('Batalkan Pesanan'),
+                          icon: ExcludeSemantics(
+                            child: Icon(widget.backButtonIcon, size: 18),
+                          ),
+                          label: Text(widget.backButtonLabel),
                         ),
                       ],
-                      const SizedBox(height: 16),
-                      FilledButton.icon(
-                        key: const Key('order_ticket_back_to_catalog_button'),
-                        onPressed:
-                            onBackToCatalog ?? () => Navigator.of(context).pop(),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 48),
-                        ),
-                        icon: ExcludeSemantics(
-                          child: Icon(backButtonIcon, size: 18),
-                        ),
-                        label: Text(backButtonLabel),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -178,6 +466,69 @@ class _OrderCreatedBanner extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrderFeedbackBanner extends StatelessWidget {
+  const _OrderFeedbackBanner({
+    required this.message,
+    required this.style,
+    required this.isError,
+    required this.onDismiss,
+  });
+
+  final String message;
+  final KopiKitaStatusStyle style;
+  final bool isError;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Container(
+      key: const Key('order_ticket_feedback_banner'),
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: style.background,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: style.border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: <Widget>[
+          ExcludeSemantics(
+            child: Icon(
+              isError
+                  ? PhosphorIconsRegular.warningCircle
+                  : PhosphorIconsRegular.info,
+              size: 20,
+              color: style.foreground,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: style.foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Tutup pesan',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            onPressed: onDismiss,
+            icon: Icon(
+              PhosphorIconsRegular.xCircle,
+              size: 18,
+              color: style.foreground,
             ),
           ),
         ],

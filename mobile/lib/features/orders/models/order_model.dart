@@ -76,9 +76,9 @@ class OrderModel {
     final rawItems = json['items'];
     final parsedItems = rawItems is List<dynamic>
         ? rawItems
-            .whereType<Map<String, dynamic>>()
-            .map(OrderItemModel.fromJson)
-            .toList(growable: false)
+              .whereType<Map<String, dynamic>>()
+              .map(OrderItemModel.fromJson)
+              .toList(growable: false)
         : const <OrderItemModel>[];
 
     final computedTotal = parsedItems.fold<int>(
@@ -172,10 +172,24 @@ class OrderModel {
   ];
 
   /// Formats [createdAt] in `Asia/Jakarta` (`UTC+7`) as e.g. `24 Nov 2026, 08.05 WIB`.
-  String get formattedCreatedAtWib {
-    final parsed = DateTime.tryParse(createdAt);
+  String get formattedCreatedAtWib => _formatWib(
+    createdAt,
+    fallback: pickupDate.isNotEmpty ? pickupDate : createdAt,
+  );
+
+  /// Formats [cancelledAt] in `Asia/Jakarta` (`UTC+7`), or `null` if not cancelled.
+  String? get formattedCancelledAtWib {
+    final raw = cancelledAt;
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    return _formatWib(raw, fallback: raw);
+  }
+
+  static String _formatWib(String raw, {required String fallback}) {
+    final parsed = DateTime.tryParse(raw);
     if (parsed == null) {
-      return pickupDate.isNotEmpty ? pickupDate : createdAt;
+      return fallback;
     }
     final wib = parsed.toUtc().add(const Duration(hours: 7));
     final month = _indonesianMonths[wib.month - 1];
@@ -204,17 +218,17 @@ class OrderModel {
 
   @override
   int get hashCode => Object.hash(
-        id,
-        outletId,
-        outlet,
-        pickupCode,
-        pickupDate,
-        status,
-        totalAmount,
-        customerNote,
-        cancelReason,
-        cancelledAt,
-        createdAt,
-        Object.hashAll(items),
-      );
+    id,
+    outletId,
+    outlet,
+    pickupCode,
+    pickupDate,
+    status,
+    totalAmount,
+    customerNote,
+    cancelReason,
+    cancelledAt,
+    createdAt,
+    Object.hashAll(items),
+  );
 }

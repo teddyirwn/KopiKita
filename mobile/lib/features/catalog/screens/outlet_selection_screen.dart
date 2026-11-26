@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
@@ -9,6 +11,7 @@ import '../../cart/screens/cart_screen.dart';
 import '../../cart/widgets/floating_cart_bar.dart';
 import '../../orders/controllers/order_controller.dart';
 import '../../orders/models/order_model.dart';
+import '../../orders/screens/order_history_screen.dart';
 import '../../orders/screens/order_ticket_screen.dart';
 import '../../orders/widgets/order_status_badge.dart';
 import '../controllers/catalog_controller.dart';
@@ -25,21 +28,40 @@ class OutletSelectionScreen extends StatefulWidget {
     required this.catalogController,
     required this.cartController,
     required this.orderController,
+    this.activeOrdersPollingInterval = const Duration(seconds: 5),
+    this.enableActiveOrdersAutoPolling = true,
   });
 
   final AuthController authController;
   final CatalogController catalogController;
   final CartController cartController;
   final OrderController orderController;
+  final Duration activeOrdersPollingInterval;
+  final bool enableActiveOrdersAutoPolling;
 
   @override
   State<OutletSelectionScreen> createState() => _OutletSelectionScreenState();
 }
 
-class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
+class _OutletSelectionScreenState extends State<OutletSelectionScreen>
+    with WidgetsBindingObserver {
+  Timer? _activeOrdersPollingTimer;
+  Future<void>? _inFlightActiveOrdersRefresh;
+  bool _isAppResumed = true;
+
+  bool get _isCurrentRoute =>
+      mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  bool get _shouldPollActiveOrders =>
+      widget.enableActiveOrdersAutoPolling &&
+      _isAppResumed &&
+      widget.orderController.activeOrders.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.orderController.addListener(_onOrderControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.catalogController.loadOutletsAndCategories();
@@ -48,9 +70,114 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
     });
   }
 
-  void _openOutletCatalog(OutletModel outlet) {
+  @override
+  void didUpdateWidget(covariant OutletSelectionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orderController != widget.orderController) {
+      oldWidget.orderController.removeListener(_onOrderControllerChanged);
+      widget.orderController.addListener(_onOrderControllerChanged);
+    }
+    if (!_shouldPollActiveOrders || !_isCurrentRoute) {
+      _cancelActiveOrdersPollingTimer();
+    } else if (_inFlightActiveOrdersRefresh == null) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) {
+      return;
+    }
+    _isAppResumed = resumed;
+    if (!resumed) {
+      _cancelActiveOrdersPollingTimer();
+      return;
+    }
+    if (_shouldPollActiveOrders && _isCurrentRoute) {
+      unawaited(_refreshActiveOrders(silent: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelActiveOrdersPollingTimer();
+    widget.orderController.removeListener(_onOrderControllerChanged);
+    super.dispose();
+  }
+
+  void _onOrderControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (!_shouldPollActiveOrders || !_isCurrentRoute) {
+      _cancelActiveOrdersPollingTimer();
+    } else if (_inFlightActiveOrdersRefresh == null &&
+        (_activeOrdersPollingTimer == null ||
+            !_activeOrdersPollingTimer!.isActive)) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  void _cancelActiveOrdersPollingTimer() {
+    _activeOrdersPollingTimer?.cancel();
+    _activeOrdersPollingTimer = null;
+  }
+
+  void _scheduleNextActiveOrdersPoll() {
+    _cancelActiveOrdersPollingTimer();
+    if (!mounted || !_shouldPollActiveOrders || !_isCurrentRoute) {
+      return;
+    }
+    _activeOrdersPollingTimer = Timer(
+      widget.activeOrdersPollingInterval,
+      _onActiveOrdersPollFired,
+    );
+  }
+
+  void _onActiveOrdersPollFired() {
+    _activeOrdersPollingTimer = null;
+    if (!mounted || !_shouldPollActiveOrders || !_isCurrentRoute) {
+      return;
+    }
+    unawaited(_refreshActiveOrders(silent: true));
+  }
+
+  Future<void> _refreshActiveOrders({bool silent = false}) {
+    if (!mounted) {
+      return Future<void>.value();
+    }
+    _cancelActiveOrdersPollingTimer();
+    if (_inFlightActiveOrdersRefresh != null) {
+      return _inFlightActiveOrdersRefresh!;
+    }
+    final future = _executeRefreshActiveOrders(silent: silent);
+    _inFlightActiveOrdersRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshActiveOrders({required bool silent}) async {
+    try {
+      await widget.orderController.loadActiveOrders(
+        forceRefresh: true,
+        silent: silent,
+      );
+    } finally {
+      _inFlightActiveOrdersRefresh = null;
+      if (mounted) {
+        _scheduleNextActiveOrdersPoll();
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _openOutletCatalog(OutletModel outlet) async {
+    _cancelActiveOrdersPollingTimer();
     widget.catalogController.selectOutlet(outlet);
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MenuCatalogScreen(
           authController: widget.authController,
@@ -60,10 +187,14 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
         ),
       ),
     );
+    if (mounted) {
+      _scheduleNextActiveOrdersPoll();
+    }
   }
 
-  void _openCartScreen() {
-    Navigator.of(context).push(
+  Future<void> _openCartScreen() async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => CartScreen(
           authController: widget.authController,
@@ -76,19 +207,52 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
         ),
       ),
     );
+    if (mounted) {
+      _scheduleNextActiveOrdersPoll();
+    }
   }
 
-  void _openOrderTicket(OrderModel order) {
-    Navigator.of(context).push(
+  Future<void> _openOrderTicket(OrderModel order) async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
+          orderController: widget.orderController,
           order: order,
+          refreshOnInit: true,
           backButtonLabel: 'Kembali ke Beranda',
           backButtonIcon: PhosphorIconsRegular.storefront,
         ),
       ),
     );
+    if (mounted) {
+      if (widget.orderController.activeOrders.isNotEmpty) {
+        unawaited(_refreshActiveOrders(silent: true));
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _openOrderHistory({int initialTabIndex = 0}) async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderHistoryScreen(
+          authController: widget.authController,
+          orderController: widget.orderController,
+          initialTabIndex: initialTabIndex,
+        ),
+      ),
+    );
+    if (mounted) {
+      if (widget.orderController.activeOrders.isNotEmpty) {
+        unawaited(_refreshActiveOrders(silent: true));
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
   }
 
   @override
@@ -144,6 +308,16 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
             ),
             actions: <Widget>[
               IconButton(
+                key: const Key('outlet_screen_orders_button'),
+                tooltip: 'Pesanan & Riwayat',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => _openOrderHistory(
+                  initialTabIndex:
+                      widget.orderController.activeOrders.isEmpty ? 1 : 0,
+                ),
+                icon: const Icon(PhosphorIconsRegular.receipt),
+              ),
+              IconButton(
                 key: const Key('outlet_screen_cart_button'),
                 tooltip: 'Keranjang belanja',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
@@ -196,9 +370,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
                       widget.catalogController.loadOutletsAndCategories(
                         forceRefresh: true,
                       ),
-                      widget.orderController.loadActiveOrders(
-                        forceRefresh: true,
-                      ),
+                      _refreshActiveOrders(silent: false),
                     ]),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
@@ -224,8 +396,16 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
                                       orders: activeOrders,
                                       isRefreshing: widget
                                           .orderController.isLoadingActiveOrders,
-                                      onRefresh: () => widget.orderController
-                                          .loadActiveOrders(forceRefresh: true),
+                                      isAutoPolling:
+                                          widget.enableActiveOrdersAutoPolling,
+                                      pollingIntervalSeconds: widget
+                                          .activeOrdersPollingInterval
+                                          .inSeconds,
+                                      onRefresh: () => unawaited(
+                                        _refreshActiveOrders(silent: false),
+                                      ),
+                                      onViewHistory: () =>
+                                          _openOrderHistory(initialTabIndex: 1),
                                       onOrderTap: _openOrderTicket,
                                     ),
                                   ],
@@ -350,18 +530,25 @@ class _ActiveOrdersSection extends StatelessWidget {
   const _ActiveOrdersSection({
     required this.orders,
     required this.isRefreshing,
+    required this.isAutoPolling,
+    required this.pollingIntervalSeconds,
     required this.onRefresh,
+    required this.onViewHistory,
     required this.onOrderTap,
   });
 
   final List<OrderModel> orders;
   final bool isRefreshing;
+  final bool isAutoPolling;
+  final int pollingIntervalSeconds;
   final VoidCallback onRefresh;
+  final VoidCallback onViewHistory;
   final ValueChanged<OrderModel> onOrderTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final statusColors = theme.extension<KopiKitaStatusColors>()!;
 
     return Column(
@@ -371,9 +558,21 @@ class _ActiveOrdersSection extends StatelessWidget {
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                'Pesanan Aktif',
-                style: theme.textTheme.titleLarge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Pesanan Aktif',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  if (isAutoPolling)
+                    Text(
+                      'Diperbarui otomatis setiap $pollingIntervalSeconds detik',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
               ),
             ),
             Container(
@@ -395,6 +594,11 @@ class _ActiveOrdersSection extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
+            TextButton(
+              key: const Key('active_orders_history_button'),
+              onPressed: onViewHistory,
+              child: const Text('Riwayat'),
+            ),
             IconButton(
               key: const Key('refresh_active_orders_button'),
               tooltip: 'Segarkan pesanan aktif',
