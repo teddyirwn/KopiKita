@@ -1,19 +1,30 @@
 openapi: 3.0.3
 info:
   title: KopiKita Pre-Order API
-  version: 1.0.0
-  description: Kontrak API MVP Sistem Pre-Order KopiKita (3 Outlet Perkantoran)
+  version: 1.2.0
+  description: |
+    Kontrak API MVP Sistem Pre-Order KopiKita (3 outlet perkantoran), selaras dengan `docs/API_SPECS.md`.
+
+    - Base URL lokal Laravel: `http://127.0.0.1:8000/api/v1`
+    - Mock server: `http://localhost:4010/api/v1` (`mock-api/server.php`)
+    - Semua respons sukses memakai envelope `{ success, message, meta, data }`;
+      endpoint berpaginasi menambahkan `meta.pagination`.
+    - Semua error memakai envelope `{ success: false, error: { code, message, details? } }`.
+
 servers:
   - url: http://localhost:4010/api/v1
     description: Local Mock API Server
   - url: http://127.0.0.1:8000/api/v1
     description: Local Laravel API Server
 
+security:
+  - BearerAuth: []
+
 components:
   securitySchemes:
     BearerAuth:
       type: http
-      scheme: bearer ,
+      scheme: bearer
       bearerFormat: Sanctum
 
   parameters:
@@ -21,7 +32,9 @@ components:
       name: X-Mock-Scenario
       in: header
       required: false
-      description: Simulasi error bisnis (OUTLET_CLOSED, MENU_UNAVAILABLE, MAX_QUANTITY_EXCEEDED, INVALID_STATUS_TRANSITION, ORDER_CANNOT_BE_CANCELLED)
+      description: |
+        Hanya untuk mock server (`mock-api/server.php`). Memaksa respons error bisnis tanpa mengubah data.
+        `TOO_MANY_REQUESTS` berlaku pada endpoint mana pun (429 + header `Retry-After`).
       schema:
         type: string
         enum:
@@ -30,28 +43,253 @@ components:
           - MAX_QUANTITY_EXCEEDED
           - INVALID_STATUS_TRANSITION
           - ORDER_CANNOT_BE_CANCELLED
+          - OTP_INVALID
+          - TOO_MANY_REQUESTS
+
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PerPageParam:
+      name: per_page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 15
+
+    OutletId:
+      name: outletId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+    MenuId:
+      name: menuId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+    CategoryId:
+      name: categoryId
+      in: path
+      required: true
+      schema:
+        type: integer
+
+  responses:
+    Unauthorized:
+      description: Token tidak ada / tidak valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: UNAUTHENTICATED
+              message: Token tidak ada atau tidak valid.
+    Forbidden:
+      description: Role tidak berhak, akun nonaktif, barista mengakses outlet lain, atau akun customer tidak dapat dikelola.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource tidak ditemukan.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: RESOURCE_NOT_FOUND
+              message: Pesanan tidak ditemukan.
+    Validation:
+      description: Payload gagal validasi atau melanggar aturan bisnis (422).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: MAX_QUANTITY_EXCEEDED
+              message: Maksimal 5 porsi per menu dalam satu pesanan.
+              details:
+                violations:
+                  - menu_id: 5
+                    requested_quantity: 6
+                    max_allowed: 5
+    TooManyRequests:
+      description: Melewati rate limit. Header `Retry-After` berisi detik tunggu.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            success: false
+            error:
+              code: TOO_MANY_REQUESTS
+              message: Terlalu banyak permintaan. Coba lagi dalam 60 detik.
+              details:
+                retry_after_seconds: 60
 
   schemas:
     ErrorResponse:
       type: object
+      required: [success, error]
       properties:
         success:
           type: boolean
-          example: false
+          enum: [false]
         error:
           type: object
+          required: [code, message]
           properties:
             code:
               type: string
-              example: "MENU_UNAVAILABLE"
+              example: MENU_UNAVAILABLE
             message:
               type: string
-              example: "Sebagian menu pada pesanan Anda sedang habis di outlet ini."
+              example: Sebagian menu pada pesanan Anda sedang habis di outlet ini.
             details:
               type: object
+              additionalProperties: true
+
+    SuccessBase:
+      type: object
+      required: [success, message, meta, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+        meta:
+          type: object
+          required: [server_time]
+          properties:
+            server_time:
+              type: string
+              format: date-time
+
+    PaginatedSuccessBase:
+      allOf:
+        - $ref: '#/components/schemas/SuccessBase'
+        - type: object
+          properties:
+            meta:
+              type: object
+              properties:
+                pagination:
+                  $ref: '#/components/schemas/Pagination'
+
+    Pagination:
+      type: object
+      required: [current_page, per_page, total, last_page]
+      properties:
+        current_page:
+          type: integer
+        per_page:
+          type: integer
+        total:
+          type: integer
+        last_page:
+          type: integer
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone_number:
+          type: string
+          nullable: true
+        profile_photo_url:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [customer, barista, admin]
+        outlet_id:
+          type: integer
+          nullable: true
+
+    AdminUser:
+      allOf:
+        - $ref: '#/components/schemas/User'
+        - type: object
+          properties:
+            is_active:
+              type: boolean
+            outlet:
+              type: object
+              nullable: true
+              properties:
+                id:
+                  type: integer
+                code:
+                  type: string
+                name:
+                  type: string
+            created_at:
+              type: string
+              format: date-time
 
     Outlet:
       type: object
+      description: OutletResource publik. `is_active` = hasil `isOpenAt(server_time)`, bukan kolom database.
+      properties:
+        id:
+          type: integer
+        code:
+          type: string
+        name:
+          type: string
+        location_detail:
+          type: string
+        open_time:
+          type: string
+          example: "07:00:00"
+        close_time:
+          type: string
+          example: "17:00:00"
+        is_active:
+          type: boolean
+
+    AdminOutlet:
+      type: object
+      description: AdminOutletResource. `is_active` = nilai kolom DB, `is_open_now` = status buka sesaat.
       properties:
         id:
           type: integer
@@ -65,8 +303,13 @@ components:
           type: string
         close_time:
           type: string
+        is_active:
+          type: boolean
         is_open_now:
           type: boolean
+        created_at:
+          type: string
+          format: date-time
 
     Category:
       type: object
@@ -80,7 +323,7 @@ components:
         icon:
           type: string
           nullable: true
-          example: "coffee"
+          example: coffee
         sort_order:
           type: integer
 
@@ -95,25 +338,33 @@ components:
           type: string
         description:
           type: string
+          nullable: true
         image_url:
           type: string
           nullable: true
-          example: "https://placehold.co/400x300?text=Es+Kopi+Susu"
+          example: https://placehold.co/400x300?text=Es+Kopi+Susu
         base_price:
           type: integer
+          description: Rupiah penuh (integer).
         is_available:
           type: boolean
         category:
-          $ref: '#/components/schemas/Category'
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/Category'
+          nullable: true
 
     OrderItem:
       type: object
+      description: Snapshot saat checkout (BR-05); bukan referensi live ke menu.
       properties:
+        id:
+          type: integer
         menu_id:
           type: integer
-        menu_name_snapshot:
+        menu_name:
           type: string
-        unit_price_snapshot:
+        unit_price:
           type: integer
         quantity:
           type: integer
@@ -122,16 +373,41 @@ components:
         subtotal:
           type: integer
 
+    OrderStatusLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        from_status:
+          type: string
+          nullable: true
+          description: null pada log pertama (pesanan dibuat).
+        to_status:
+          type: string
+          enum: [MENUNGGU, DIPROSES, SIAP_DIAMBIL, SELESAI, DIBATALKAN]
+        changed_by:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            role:
+              type: string
+              enum: [customer, barista, admin]
+        changed_at:
+          type: string
+          format: date-time
+
     Order:
       type: object
       properties:
         id:
           type: integer
-        outlet:
-          type: object
         pickup_code:
           type: string
-          example: "K7P9M2"
+          example: K7P9M2
         pickup_date:
           type: string
           format: date
@@ -143,21 +419,52 @@ components:
         customer_note:
           type: string
           nullable: true
+        cancel_reason:
+          type: string
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
         created_at:
           type: string
           format: date-time
+        outlet:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/Outlet'
+          nullable: true
+        customer:
+          type: object
+          allOf:
+            - $ref: '#/components/schemas/User'
+          nullable: true
+          description: Hanya dimuat pada antrean outlet dan riwayat admin.
         items:
           type: array
           items:
             $ref: '#/components/schemas/OrderItem'
+        status_logs:
+          type: array
+          description: Hanya dimuat pada GET /admin/orders/{orderId}.
+          items:
+            $ref: '#/components/schemas/OrderStatusLog'
 
-security:
-  - BearerAuth: []
+    AuthPayload:
+      type: object
+      properties:
+        token:
+          type: string
+          example: 1|xxxxxxxx
+        user:
+          $ref: '#/components/schemas/User'
 
 paths:
   /auth/register:
     post:
       summary: Registrasi pelanggan baru (wajib phone_number)
+      description: 'Otomatis `role: customer` dan langsung mendapat token.'
+      tags: [Autentikasi]
       security: []
       requestBody:
         required: true
@@ -167,21 +474,43 @@ paths:
               type: object
               required: [name, email, phone_number, password]
               properties:
-                name: { type: string }
-                email: { type: string, format: email }
-                phone_number: { type: string, example: "081234567890" }
-                password: { type: string }
+                name:
+                  type: string
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                  maxLength: 150
+                phone_number:
+                  type: string
+                  example: "081234567890"
+                  description: Format Indonesia `08…` / `62…` / `+62…`.
+                  pattern: '^(\+62|62|0)8[1-9][0-9]{6,11}$'
+                password:
+                  type: string
+                  minLength: 8
       responses:
-        '201': { description: Registrasi berhasil }
-        '422':
-          description: Validation error
+        '201':
+          description: Registrasi berhasil
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthPayload'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /auth/login:
     post:
       summary: Login pelanggan, barista, atau admin
+      description: Rate limit 10 request/menit per IP.
+      tags: [Autentikasi]
       security: []
       requestBody:
         required: true
@@ -191,65 +520,439 @@ paths:
               type: object
               required: [email, password]
               properties:
-                email: { type: string, example: "customer1@kopikita.test" }
-                password: { type: string, example: "password" }
+                email:
+                  type: string
+                  format: email
+                  example: customer1@kopikita.test
+                password:
+                  type: string
+                  example: password
       responses:
-        '200': { description: Login berhasil }
+        '200':
+          description: Login berhasil
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AuthPayload'
+        '401':
+          description: Kredensial salah.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                success: false
+                error:
+                  code: INVALID_CREDENTIALS
+                  message: Email atau password salah.
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /auth/logout:
     post:
       summary: Logout dan cabut token
+      description: Menghapus token yang dipakai pada request ini.
+      tags: [Autentikasi]
       responses:
-        '200': { description: Logout berhasil }
+        '200':
+          description: 'Logout berhasil (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
 
   /auth/me:
     get:
       summary: Profil user terautentikasi
+      tags: [Autentikasi]
       responses:
-        '200': { description: Profil user }
+        '200':
+          description: Profil user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/forgot-password:
+    post:
+      summary: Kirim OTP 6 digit ke email (semua role)
+      description: |
+        Anti-enumerasi: selalu 200 dengan pesan yang sama, baik email terdaftar, tidak terdaftar,
+        maupun akun nonaktif. OTP berlaku 10 menit, satu OTP aktif per email.
+      tags: [Reset Password]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 150
+      responses:
+        '200':
+          description: Permintaan diterima (respons selalu sama)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          expires_in:
+                            type: integer
+                            example: 600
+                          resend_after:
+                            type: integer
+                            example: 60
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /auth/reset-password:
+    post:
+      summary: Tetapkan password baru dengan OTP (langkah 2)
+      description: Setelah berhasil, semua token user dicabut sehingga perangkat lain harus login ulang.
+      tags: [Reset Password]
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/MockScenarioHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, otp, password, password_confirmation]
+              properties:
+                email:
+                  type: string
+                  format: email
+                otp:
+                  type: string
+                  pattern: '^\d{6}$'
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+      responses:
+        '200':
+          description: 'Password diganti (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '422':
+          description: OTP_INVALID / OTP_EXPIRED / OTP_ATTEMPTS_EXCEEDED / VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /profile:
+    put:
+      summary: Ubah profil akun sendiri (semua role)
+      description: Field `role` dan `outlet_id` tidak dapat diubah dari endpoint ini.
+      tags: [Pengaturan Akun]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                  maxLength: 150
+                phone_number:
+                  type: string
+                  description: Wajib untuk customer, opsional untuk barista/admin.
+                  pattern: '^(\+62|62|0)8[1-9][0-9]{6,11}$'
+      responses:
+        '200':
+          description: Profil terbaru
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /profile/photo:
+    post:
+      summary: Unggah / ganti foto profil
+      description: |
+        `multipart/form-data` (bukan JSON). Memakai POST karena PHP tidak mengurai multipart pada PUT.
+        Mock server mengembalikan `profile_photo_url` placeholder tanpa menyimpan berkas.
+      tags: [Pengaturan Akun]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [photo]
+              properties:
+                photo:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: User dengan `profile_photo_url` terisi
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/Validation'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      summary: Hapus foto profil
+      tags: [Pengaturan Akun]
+      responses:
+        '200':
+          description: 'User dengan `profile_photo_url: null`'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /profile/password:
+    put:
+      summary: Ganti password saat sudah login
+      description: Semua token selain token yang sedang dipakai dicabut.
+      tags: [Pengaturan Akun]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, password, password_confirmation]
+              properties:
+                current_password:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                password_confirmation:
+                  type: string
+      responses:
+        '200':
+          description: 'Password diganti (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          description: CURRENT_PASSWORD_INVALID atau VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /outlets:
     get:
-      summary: Daftar 3 outlet & status buka/tutup (BR-07)
-      parameters:
-        - $ref: '#/components/parameters/MockScenarioHeader'
+      summary: Daftar outlet aktif & status buka/tutup (BR-07)
+      description: Hanya outlet dengan kolom `is_active = true` dan belum dihapus, urut `id`.
+      tags: [Katalog Publik]
+      security: []
       responses:
-        '200': { description: Daftar outlet }
+        '200':
+          description: Daftar outlet
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Outlet'
 
   /categories:
     get:
-      summary: Daftar 4 kategori terurut
+      summary: Daftar kategori terurut
+      description: Urut `sort_order` lalu `id`.
+      tags: [Katalog Publik]
+      security: []
       responses:
-        '200': { description: Daftar kategori }
+        '200':
+          description: Daftar kategori
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Category'
 
   /outlets/{outletId}/menus:
     get:
-      summary: Daftar 12 menu per outlet beserta ketersediaan (BR-04)
+      summary: Katalog menu per outlet beserta ketersediaan (BR-04)
+      tags: [Katalog Publik]
+      security: []
       parameters:
-        - name: outletId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OutletId'
         - name: category_id
           in: query
-          schema: { type: integer }
+          required: false
+          schema:
+            type: integer
         - name: search
           in: query
-          schema: { type: string }
+          required: false
+          description: Filter nama menu (LIKE).
+          schema:
+            type: string
       responses:
-        '200': { description: Katalog menu outlet }
+        '200':
+          description: Katalog menu outlet
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          outlet:
+                            $ref: '#/components/schemas/Outlet'
+                          menus:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/Menu'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /orders:
     get:
       summary: Daftar pesanan milik pelanggan login
+      description: Urut terbaru (`created_at` desc).
+      tags: [Pesanan Pelanggan]
       parameters:
-        - name: scope
+        - name: group
           in: query
-          schema: { type: string, enum: [active, history] }
+          required: false
+          description: |
+            `active` = MENUNGGU, DIPROSES, SIAP_DIAMBIL.
+            `history` = SELESAI, DIBATALKAN. Tanpa param = semua status.
+          schema:
+            type: string
+            enum: [active, history]
       responses:
-        '200': { description: Daftar pesanan pelanggan }
+        '200':
+          description: Daftar pesanan pelanggan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     post:
-      summary: Buat pesanan pre-order baru (BR-03 s.d. BR-07)
+      summary: Buat pesanan pre-order baru (BR-01, BR-03 s.d. BR-07)
+      description: |
+        - Wajib `phone_number` pada akun (BR-01).
+        - Maksimal 5 porsi per menu; item dengan `menu_id` sama dijumlahkan dulu (BR-03).
+        - `pickup_date` harus hari ini (BR-06); `pickup_code` 6 karakter acak unik per tanggal.
+        - Maksimal 3 pesanan aktif per pelanggan.
+        - Outlet harus aktif dan sedang buka (BR-07).
+      tags: [Pesanan Pelanggan]
       parameters:
         - $ref: '#/components/parameters/MockScenarioHeader'
       requestBody:
@@ -260,43 +963,91 @@ paths:
               type: object
               required: [outlet_id, items]
               properties:
-                outlet_id: { type: integer, example: 1 }
-                customer_note: { type: string, example: "Es sedikit saja" }
+                outlet_id:
+                  type: integer
+                  example: 1
+                pickup_date:
+                  type: string
+                  format: date
+                  description: Opsional; default hari ini. Nilai selain hari ini ditolak.
+                customer_note:
+                  type: string
+                  maxLength: 500
+                  example: Es sedikit saja
                 items:
                   type: array
+                  minItems: 1
                   items:
                     type: object
                     required: [menu_id, quantity]
                     properties:
-                      menu_id: { type: integer, example: 1 }
-                      quantity: { type: integer, example: 2 }
+                      menu_id:
+                        type: integer
+                        example: 1
+                      quantity:
+                        type: integer
+                        minimum: 1
+                        example: 2
       responses:
-        '201': { description: Pesanan berhasil dibuat }
-        '422':
-          description: Pelanggaran aturan bisnis (OUTLET_CLOSED, MENU_UNAVAILABLE, MAX_QUANTITY_EXCEEDED)
+        '201':
+          description: Pesanan berhasil dibuat (status MENUNGGU)
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: |
+            VALIDATION_ERROR, PHONE_NUMBER_REQUIRED, OUTLET_CLOSED, PICKUP_DATE_INVALID,
+            ACTIVE_ORDER_LIMIT_REACHED, MAX_QUANTITY_EXCEEDED, atau MENU_UNAVAILABLE.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /orders/{orderId}:
     get:
       summary: Detail pesanan pelanggan
+      tags: [Pesanan Pelanggan]
       parameters:
-        - name: orderId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OrderId'
       responses:
-        '200': { description: Detail pesanan }
+        '200':
+          description: Detail pesanan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /orders/{orderId}/cancel:
     post:
       summary: Batalkan pesanan khusus jika status MENUNGGU (BR-01)
+      tags: [Pesanan Pelanggan]
       parameters:
-        - name: orderId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/MockScenarioHeader'
       requestBody:
         required: true
@@ -311,41 +1062,85 @@ paths:
                   minLength: 5
                   maxLength: 255
       responses:
-        '200': { description: Pesanan dibatalkan }
-        '422': { description: ORDER_CANNOT_BE_CANCELLED }
+        '200':
+          description: Pesanan dibatalkan (status DIBATALKAN, `cancel_reason`, `cancelled_at` terisi)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: ORDER_CANNOT_BE_CANCELLED (`details.current_status`, `details.allowed_status_for_cancel`) atau VALIDATION_ERROR.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /admin/outlets/{outletId}/orders:
     get:
       summary: Antrean pesanan FIFO untuk layar Barista/Admin
+      description: Urut `created_at` terlama dulu. Barista hanya boleh outlet miliknya (`OUTLET_MISMATCH`).
+      tags: [Operasional]
       parameters:
-        - name: outletId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OutletId'
         - name: status
           in: query
-          schema: { type: string }
-        - name: pickup_code
-          in: query
-          schema: { type: string }
+          required: false
+          description: Daftar status dipisah koma. Default `MENUNGGU,SIAP_DIAMBIL,DIPROSES`.
+          schema:
+            type: string
+            example: MENUNGGU,DIPROSES
         - name: date
           in: query
-          schema: { type: string }
+          required: false
+          description: Filter `pickup_date`.
+          schema:
+            type: string
+            enum: [today]
       responses:
-        '200': { description: Daftar antrean pesanan outlet }
+        '200':
+          description: Daftar antrean pesanan outlet (memuat `customer` dan `items`)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
 
   /admin/outlets/{outletId}/orders/{orderId}/status:
     patch:
       summary: Ubah status pesanan berurutan (BR-01, BR-02)
+      description: |
+        State machine: MENUNGGU→DIPROSES|DIBATALKAN, DIPROSES→SIAP_DIAMBIL, SIAP_DIAMBIL→SELESAI.
+        Pembatalan hanya sah dari MENUNGGU; dari status lain dibalas `ORDER_CANNOT_BE_CANCELLED`.
+        Transisi `DIPROSES → SIAP_DIAMBIL` memicu notifikasi WhatsApp (best-effort).
+      tags: [Operasional]
       parameters:
-        - name: outletId
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: orderId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OutletId'
+        - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/MockScenarioHeader'
       requestBody:
         required: true
@@ -364,21 +1159,37 @@ paths:
                   maxLength: 255
                   description: Wajib diisi jika status = DIBATALKAN.
       responses:
-        '200': { description: Status pesanan diperbarui }
-        '422': { description: VALIDATION_ERROR atau INVALID_STATUS_TRANSITION }
+        '200':
+          description: Status pesanan diperbarui (OrderResource lengkap)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: VALIDATION_ERROR, INVALID_STATUS_TRANSITION, atau ORDER_CANNOT_BE_CANCELLED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /admin/outlets/{outletId}/menus/{menuId}/availability:
     patch:
       summary: Toggle status Tersedia / Habis per outlet (BR-04)
+      tags: [Operasional]
       parameters:
-        - name: outletId
-          in: path
-          required: true
-          schema: { type: integer }
-        - name: menuId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/OutletId'
+        - $ref: '#/components/parameters/MenuId'
       requestBody:
         required: true
         content:
@@ -387,32 +1198,768 @@ paths:
               type: object
               required: [is_available]
               properties:
-                is_available: { type: boolean }
+                is_available:
+                  type: boolean
       responses:
-        '200': { description: Ketersediaan menu diperbarui }
+        '200':
+          description: Ketersediaan menu diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          outlet_id:
+                            type: integer
+                          menu_id:
+                            type: integer
+                          is_available:
+                            type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /admin/orders/history:
+    get:
+      summary: 'Riwayat pesanan lintas waktu (barista: outlet sendiri, admin: semua outlet)'
+      description: Urut `created_at` terbaru dulu. Wajib barista/admin; berpaginasi.
+      tags: [Operasional]
+      parameters:
+        - name: outlet_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: status
+          in: query
+          required: false
+          description: CSV status. Default `SELESAI,DIBATALKAN`.
+          schema:
+            type: string
+        - name: date_from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: date_to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: search
+          in: query
+          required: false
+          description: Cocok persis `pickup_code`, atau mengandung teks pada nama / nomor HP pelanggan.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Riwayat pesanan + `meta.pagination`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedSuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /admin/orders/{orderId}:
+    get:
+      summary: Detail satu pesanan untuk staf, termasuk jejak perubahan status
+      tags: [Operasional]
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: OrderResource lengkap dengan `status_logs`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Order'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/outlets:
+    get:
+      summary: Daftar semua outlet (termasuk nonaktif), berpaginasi
+      tags: [Manajemen Outlet]
+      parameters:
+        - name: search
+          in: query
+          required: false
+          description: LIKE pada nama atau kode outlet.
+          schema:
+            type: string
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Daftar outlet + `meta.pagination`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedSuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminOutlet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Tambah outlet baru
+      description: Entri `outlet_menus` otomatis dibuat untuk semua menu yang belum dihapus.
+      tags: [Manajemen Outlet]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, name, location_detail, open_time, close_time]
+              properties:
+                code:
+                  type: string
+                  maxLength: 20
+                  description: Unik, termasuk outlet yang sudah dihapus.
+                name:
+                  type: string
+                  maxLength: 100
+                location_detail:
+                  type: string
+                  maxLength: 255
+                open_time:
+                  type: string
+                  example: "07:00"
+                close_time:
+                  type: string
+                  example: "17:00"
+                is_active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Outlet berhasil ditambahkan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminOutlet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /admin/outlets/{outletId}:
+    get:
+      summary: Detail outlet (admin)
+      tags: [Manajemen Outlet]
+      parameters:
+        - $ref: '#/components/parameters/OutletId'
+      responses:
+        '200':
+          description: Detail outlet
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminOutlet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Ubah outlet
+      description: 'Semua field `sometimes`. `is_active: false` menyembunyikan outlet dari katalog dan menolak pesanan baru.'
+      tags: [Manajemen Outlet]
+      parameters:
+        - $ref: '#/components/parameters/OutletId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                code:
+                  type: string
+                  maxLength: 20
+                name:
+                  type: string
+                  maxLength: 100
+                location_detail:
+                  type: string
+                  maxLength: 255
+                open_time:
+                  type: string
+                close_time:
+                  type: string
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Outlet berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminOutlet'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      summary: Soft delete outlet
+      description: Ditolak jika masih ada pesanan aktif atau staf aktif.
+      tags: [Manajemen Outlet]
+      parameters:
+        - $ref: '#/components/parameters/OutletId'
+      responses:
+        '200':
+          description: 'Outlet dihapus (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: OUTLET_IN_USE (`details.active_orders`, `details.active_staff`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /admin/users:
+    get:
+      summary: Daftar akun customer & barista, berpaginasi
+      description: Akun admin tidak pernah ditampilkan. Urut `created_at` terbaru.
+      tags: [Manajemen User]
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [customer, barista]
+        - name: outlet_id
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          required: false
+          description: LIKE pada nama, email, atau nomor HP.
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/PerPageParam'
+      responses:
+        '200':
+          description: Daftar user + `meta.pagination`
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PaginatedSuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      summary: Buat akun barista
+      description: Role selalu `barista`; field `role` selain `barista` ditolak VALIDATION_ERROR.
+      tags: [Manajemen User]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, outlet_id]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                  maxLength: 150
+                phone_number:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                outlet_id:
+                  type: integer
+                is_active:
+                  type: boolean
+                  default: true
+      responses:
+        '201':
+          description: Akun barista berhasil dibuat
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /admin/users/{userId}:
+    get:
+      summary: Detail akun customer / barista
+      tags: [Manajemen User]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Detail user
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      summary: Ubah akun barista
+      description: |
+        Semua field `sometimes`; `password` opsional. Token barista dicabut otomatis jika password diganti,
+        `is_active: false`, atau `outlet_id` berubah. Target customer → `USER_NOT_MANAGEABLE`.
+      tags: [Manajemen User]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                email:
+                  type: string
+                  format: email
+                phone_number:
+                  type: string
+                password:
+                  type: string
+                  minLength: 8
+                outlet_id:
+                  type: integer
+                is_active:
+                  type: boolean
+      responses:
+        '200':
+          description: Akun barista diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/AdminUser'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN atau USER_NOT_MANAGEABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      summary: Soft delete barista dan cabut seluruh tokennya
+      tags: [Manajemen User]
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: 'Akun dihapus (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: FORBIDDEN atau USER_NOT_MANAGEABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/categories:
+    post:
+      summary: Tambah kategori
+      description: Daftar kategori tetap memakai `GET /categories` (publik).
+      tags: [Manajemen Kategori]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                  description: Opsional; dibuat otomatis dari `name` jika kosong.
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+                icon:
+                  type: string
+                  maxLength: 100
+                  example: coffee
+                sort_order:
+                  type: integer
+                  minimum: 0
+                  description: Default = urutan terakhir + 1.
+      responses:
+        '201':
+          description: Kategori berhasil ditambahkan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+
+  /admin/categories/{categoryId}:
+    put:
+      summary: Ubah kategori
+      description: Semua field `sometimes`; `name` dan `slug` tetap unik kecuali milik kategori ini.
+      tags: [Manajemen Kategori]
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 100
+                slug:
+                  type: string
+                  maxLength: 100
+                icon:
+                  type: string
+                  maxLength: 100
+                sort_order:
+                  type: integer
+                  minimum: 0
+      responses:
+        '200':
+          description: Kategori berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      summary: Soft delete kategori
+      description: Ditolak jika masih ada menu aktif pada kategori ini.
+      tags: [Manajemen Kategori]
+      parameters:
+        - $ref: '#/components/parameters/CategoryId'
+      responses:
+        '200':
+          description: 'Kategori dihapus (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: CATEGORY_IN_USE (`details.menu_count`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /admin/menus:
     post:
-      summary: Tambah menu baru (Admin)
+      summary: Tambah menu master (Admin)
+      description: 'Menu otomatis didaftarkan (`is_available: true`) ke semua outlet aktif (BR-05).'
+      tags: [Master Menu]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category_id, code, name, base_price]
+              properties:
+                category_id:
+                  type: integer
+                code:
+                  type: string
+                  maxLength: 30
+                  description: Unik di tabel menus.
+                name:
+                  type: string
+                  maxLength: 120
+                description:
+                  type: string
+                image_url:
+                  type: string
+                  format: uri
+                  maxLength: 255
+                base_price:
+                  type: integer
+                  minimum: 1000
+                  description: Rupiah penuh.
+                is_active:
+                  type: boolean
+                  default: true
       responses:
-        '201': { description: Menu berhasil ditambahkan }
+        '201':
+          description: Menu berhasil ditambahkan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Menu'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
 
   /admin/menus/{menuId}:
     put:
       summary: Ubah detail/harga menu tanpa mengubah snapshot pesanan lama (BR-05)
+      description: Semua field `sometimes`; `code` tetap unik kecuali milik menu ini.
+      tags: [Master Menu]
       parameters:
-        - name: menuId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/MenuId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                category_id:
+                  type: integer
+                code:
+                  type: string
+                  maxLength: 30
+                name:
+                  type: string
+                  maxLength: 120
+                description:
+                  type: string
+                image_url:
+                  type: string
+                  format: uri
+                  maxLength: 255
+                base_price:
+                  type: integer
+                  minimum: 1000
+                is_active:
+                  type: boolean
       responses:
-        '200': { description: Menu berhasil diperbarui }
+        '200':
+          description: Menu berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/Menu'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Validation'
     delete:
       summary: Soft delete menu (Admin)
+      tags: [Master Menu]
       parameters:
-        - name: menuId
-          in: path
-          required: true
-          schema: { type: integer }
+        - $ref: '#/components/parameters/MenuId'
       responses:
-        '200': { description: Menu berhasil dihapus }
+        '200':
+          description: 'Menu dihapus (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'

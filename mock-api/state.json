@@ -7,7 +7,9 @@
             "location_detail": "Lobby Utara, Gedung Sudirman Plaza",
             "open_time": "07:00:00",
             "close_time": "17:00:00",
-            "is_open_now": true
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "deleted_at": null
         },
         {
             "id": 2,
@@ -16,7 +18,9 @@
             "location_detail": "Lt. 2 Food Promenade, Menara Kuningan",
             "open_time": "07:00:00",
             "close_time": "17:00:00",
-            "is_open_now": true
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "deleted_at": null
         },
         {
             "id": 3,
@@ -25,7 +29,9 @@
             "location_detail": "Lt. Mezzanine, Gedung SCBD Office Hub",
             "open_time": "07:00:00",
             "close_time": "17:00:00",
-            "is_open_now": true
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "deleted_at": null
         }
     ],
     "categories": [
@@ -34,28 +40,32 @@
             "slug": "kopi-susu",
             "name": "Kopi Susu",
             "icon": "coffee",
-            "sort_order": 1
+            "sort_order": 1,
+            "deleted_at": null
         },
         {
             "id": 2,
             "slug": "kopi-klasik",
             "name": "Kopi Klasik",
             "icon": "coffee-bean",
-            "sort_order": 2
+            "sort_order": 2,
+            "deleted_at": null
         },
         {
             "id": 3,
             "slug": "non-kopi",
             "name": "Non-Kopi",
             "icon": "cup-soda",
-            "sort_order": 3
+            "sort_order": 3,
+            "deleted_at": null
         },
         {
             "id": 4,
             "slug": "roti-camilan",
             "name": "Roti & Camilan",
             "icon": "croissant",
-            "sort_order": 4
+            "sort_order": 4,
+            "deleted_at": null
         }
     ],
     "menus": [
@@ -65,8 +75,10 @@
             "code": "MN-01",
             "name": "Es Kopi Susu Gula Aren",
             "description": "Espresso house blend, susu segar, dan gula aren organik.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Es+Kopi+Susu+Gula+Aren",
-            "base_price": 22000
+            "image_url": "https://placehold.co/400x300?text=Es+Kopi+Susu+Gula+Aren",
+            "base_price": 22000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 2,
@@ -74,8 +86,10 @@
             "code": "MN-02",
             "name": "Kopi Susu Pandan",
             "description": "Kopi susu creamy dengan sirup ekstrak pandan alami.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Kopi+Susu+Pandan",
-            "base_price": 24000
+            "image_url": "https://placehold.co/400x300?text=Kopi+Susu+Pandan",
+            "base_price": 24000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 3,
@@ -83,8 +97,10 @@
             "code": "MN-03",
             "name": "Kopi Susu Hazelnut",
             "description": "Perpaduan espresso, susu full cream, dan aroma hazelnut panggang.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Kopi+Susu+Hazelnut",
-            "base_price": 25000
+            "image_url": "https://placehold.co/400x300?text=Kopi+Susu+Hazelnut",
+            "base_price": 25000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 4,
@@ -92,8 +108,10 @@
             "code": "MN-04",
             "name": "Iced Americano",
             "description": "Double shot espresso dengan air dingin yang menyegarkan.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Americano",
-            "base_price": 18000
+            "image_url": "https://placehold.co/400x300?text=Iced+Americano",
+            "base_price": 18000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 5,
@@ -101,8 +119,10 @@
             "code": "MN-05",
             "name": "Hot Cappuccino",
             "description": "Espresso seimbang dengan steamed milk dan microfoam lembut.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Hot+Cappuccino",
-            "base_price": 23000
+            "image_url": "https://placehold.co/400x300?text=Hot+Cappuccino",
+            "base_price": 23000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 6,
@@ -110,8 +130,10 @@
             "code": "MN-06",
             "name": "Iced Cafe Latte",
             "description": "Double shot espresso dengan susu segar dingin tanpa pemanis.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Cafe+Latte",
-            "base_price": 24000
+            "image_url": "https://placehold.co/400x300?text=Iced+Cafe+Latte",
+            "base_price": 24000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 7,
@@ -119,8 +141,10 @@
             "code": "MN-07",
             "name": "Iced Matcha Latte",
             "description": "Bubuk matcha premium Uji dicampur susu segar dingin.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Iced+Matcha+Latte",
-            "base_price": 26000
+            "image_url": "https://placehold.co/400x300?text=Iced+Matcha+Latte",
+            "base_price": 26000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 8,
@@ -128,8 +152,10 @@
             "code": "MN-08",
             "name": "Dark Chocolate Iced",
             "description": "Cokelat hitam pekat disajikan dingin dengan susu creamy.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Dark+Chocolate+Iced",
-            "base_price": 24000
+            "image_url": "https://placehold.co/400x300?text=Dark+Chocolate+Iced",
+            "base_price": 24000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 9,
@@ -137,8 +163,10 @@
             "code": "MN-09",
             "name": "Lychee Iced Tea",
             "description": "Teh hitam seduh dingin dengan sirup dan buah leci utuh.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Lychee+Iced+Tea",
-            "base_price": 20000
+            "image_url": "https://placehold.co/400x300?text=Lychee+Iced+Tea",
+            "base_price": 20000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 10,
@@ -146,8 +174,10 @@
             "code": "MN-10",
             "name": "Butter Croissant",
             "description": "Pastry renyah berlapis dengan mentega Prancis panggang hangat.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Butter+Croissant",
-            "base_price": 22000
+            "image_url": "https://placehold.co/400x300?text=Butter+Croissant",
+            "base_price": 22000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 11,
@@ -155,8 +185,10 @@
             "code": "MN-11",
             "name": "Chocolate Danish",
             "description": "Pastry manis berlapis isi dark chocolate stick.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Chocolate+Danish",
-            "base_price": 24000
+            "image_url": "https://placehold.co/400x300?text=Chocolate+Danish",
+            "base_price": 24000,
+            "is_active": true,
+            "deleted_at": null
         },
         {
             "id": 12,
@@ -164,41 +196,327 @@
             "code": "MN-12",
             "name": "Smoked Beef & Cheese Sandwich",
             "description": "Roti panggang isi daging asap, keju cheddar, dan saus mayo.",
-            "image_url": "https:\/\/placehold.co\/400x300?text=Smoked+Beef+Sandwich",
-            "base_price": 28000
+            "image_url": "https://placehold.co/400x300?text=Smoked+Beef+Sandwich",
+            "base_price": 28000,
+            "is_active": true,
+            "deleted_at": null
         }
     ],
     "unavailable": {
         "1_10": true,
         "2_7": true
     },
+    "users": [
+        {
+            "id": 1,
+            "name": "Budi Santoso",
+            "email": "customer1@kopikita.test",
+            "phone_number": "081234567890",
+            "password": "password",
+            "profile_photo_url": null,
+            "role": "customer",
+            "outlet_id": null,
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "token": null,
+            "deleted_at": null
+        },
+        {
+            "id": 2,
+            "name": "Barista Sudirman",
+            "email": "barista.sudirman@kopikita.test",
+            "phone_number": null,
+            "password": "password",
+            "profile_photo_url": null,
+            "role": "barista",
+            "outlet_id": 1,
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "token": null,
+            "deleted_at": null
+        },
+        {
+            "id": 3,
+            "name": "Barista Kuningan",
+            "email": "barista.kuningan@kopikita.test",
+            "phone_number": null,
+            "password": "password",
+            "profile_photo_url": null,
+            "role": "barista",
+            "outlet_id": 2,
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "token": null,
+            "deleted_at": null
+        },
+        {
+            "id": 4,
+            "name": "Admin KopiKita",
+            "email": "admin@kopikita.test",
+            "phone_number": null,
+            "password": "password",
+            "profile_photo_url": null,
+            "role": "admin",
+            "outlet_id": null,
+            "is_active": true,
+            "created_at": "2026-11-23T08:00:00+07:00",
+            "token": null,
+            "deleted_at": null
+        },
+        {
+            "id": 5,
+            "name": "Sari Dewi",
+            "email": "customer2@kopikita.test",
+            "phone_number": "081298765432",
+            "password": "password",
+            "profile_photo_url": null,
+            "role": "customer",
+            "outlet_id": null,
+            "is_active": true,
+            "created_at": "2026-11-24T08:00:00+07:00",
+            "token": null,
+            "deleted_at": null
+        }
+    ],
     "orders": [
         {
             "id": 101,
             "outlet_id": 1,
-            "outlet": {
-                "id": 1,
-                "code": "OUT-01",
-                "name": "KopiKita Sudirman Plaza"
-            },
+            "customer_id": 1,
             "pickup_code": "K7P9M2",
             "pickup_date": "2026-11-23",
             "status": "MENUNGGU",
             "total_amount": 44000,
             "customer_note": "Es sedikit saja",
+            "cancel_reason": null,
+            "cancelled_at": null,
             "created_at": "2026-11-23T13:59:06+07:00",
-            "customer": {
-                "id": 1,
-                "name": "Budi Santoso",
-                "phone_number": "081234567890"
-            },
             "items": [
                 {
+                    "id": 1,
                     "menu_id": 1,
                     "menu_name_snapshot": "Es Kopi Susu Gula Aren",
                     "unit_price_snapshot": 22000,
                     "quantity": 2,
                     "subtotal": 44000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 1,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 1,
+                    "changed_at": "2026-11-23T13:59:06+07:00"
+                }
+            ]
+        },
+        {
+            "id": 102,
+            "outlet_id": 1,
+            "customer_id": 5,
+            "pickup_code": "K4T8Q1",
+            "pickup_date": "2026-11-24",
+            "status": "DIPROSES",
+            "total_amount": 23000,
+            "customer_note": null,
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "created_at": "2026-11-24T08:15:00+07:00",
+            "items": [
+                {
+                    "id": 2,
+                    "menu_id": 5,
+                    "menu_name_snapshot": "Hot Cappuccino",
+                    "unit_price_snapshot": 23000,
+                    "quantity": 1,
+                    "subtotal": 23000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 2,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 5,
+                    "changed_at": "2026-11-24T08:15:00+07:00"
+                },
+                {
+                    "id": 3,
+                    "from_status": "MENUNGGU",
+                    "to_status": "DIPROSES",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-24T08:20:00+07:00"
+                }
+            ]
+        },
+        {
+            "id": 103,
+            "outlet_id": 1,
+            "customer_id": 5,
+            "pickup_code": "K2M6X8",
+            "pickup_date": "2026-11-24",
+            "status": "SIAP_DIAMBIL",
+            "total_amount": 26000,
+            "customer_note": "Kurang manis",
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "created_at": "2026-11-24T08:40:00+07:00",
+            "items": [
+                {
+                    "id": 3,
+                    "menu_id": 7,
+                    "menu_name_snapshot": "Iced Matcha Latte",
+                    "unit_price_snapshot": 26000,
+                    "quantity": 1,
+                    "subtotal": 26000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 4,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 5,
+                    "changed_at": "2026-11-24T08:40:00+07:00"
+                },
+                {
+                    "id": 5,
+                    "from_status": "MENUNGGU",
+                    "to_status": "DIPROSES",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-24T08:45:00+07:00"
+                },
+                {
+                    "id": 6,
+                    "from_status": "DIPROSES",
+                    "to_status": "SIAP_DIAMBIL",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-24T09:00:00+07:00"
+                }
+            ]
+        },
+        {
+            "id": 104,
+            "outlet_id": 2,
+            "customer_id": 1,
+            "pickup_code": "K9R3P4",
+            "pickup_date": "2026-11-24",
+            "status": "MENUNGGU",
+            "total_amount": 24000,
+            "customer_note": null,
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "created_at": "2026-11-24T09:05:00+07:00",
+            "items": [
+                {
+                    "id": 4,
+                    "menu_id": 2,
+                    "menu_name_snapshot": "Kopi Susu Pandan",
+                    "unit_price_snapshot": 24000,
+                    "quantity": 1,
+                    "subtotal": 24000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 7,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 1,
+                    "changed_at": "2026-11-24T09:05:00+07:00"
+                }
+            ]
+        },
+        {
+            "id": 105,
+            "outlet_id": 1,
+            "customer_id": 1,
+            "pickup_code": "K5W7Z2",
+            "pickup_date": "2026-11-20",
+            "status": "SELESAI",
+            "total_amount": 18000,
+            "customer_note": null,
+            "cancel_reason": null,
+            "cancelled_at": null,
+            "created_at": "2026-11-20T08:30:00+07:00",
+            "items": [
+                {
+                    "id": 5,
+                    "menu_id": 4,
+                    "menu_name_snapshot": "Iced Americano",
+                    "unit_price_snapshot": 18000,
+                    "quantity": 1,
+                    "subtotal": 18000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 8,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 1,
+                    "changed_at": "2026-11-20T08:30:00+07:00"
+                },
+                {
+                    "id": 9,
+                    "from_status": "MENUNGGU",
+                    "to_status": "DIPROSES",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-20T08:35:00+07:00"
+                },
+                {
+                    "id": 10,
+                    "from_status": "DIPROSES",
+                    "to_status": "SIAP_DIAMBIL",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-20T08:55:00+07:00"
+                },
+                {
+                    "id": 11,
+                    "from_status": "SIAP_DIAMBIL",
+                    "to_status": "SELESAI",
+                    "changed_by": 2,
+                    "changed_at": "2026-11-20T09:10:00+07:00"
+                }
+            ]
+        },
+        {
+            "id": 106,
+            "outlet_id": 1,
+            "customer_id": 5,
+            "pickup_code": "K3H8N5",
+            "pickup_date": "2026-11-21",
+            "status": "DIBATALKAN",
+            "total_amount": 28000,
+            "customer_note": null,
+            "cancel_reason": "Berubah pikiran, lupa rapat",
+            "cancelled_at": "2026-11-21T09:40:00+07:00",
+            "created_at": "2026-11-21T09:30:00+07:00",
+            "items": [
+                {
+                    "id": 6,
+                    "menu_id": 12,
+                    "menu_name_snapshot": "Smoked Beef & Cheese Sandwich",
+                    "unit_price_snapshot": 28000,
+                    "quantity": 1,
+                    "subtotal": 28000
+                }
+            ],
+            "status_logs": [
+                {
+                    "id": 12,
+                    "from_status": null,
+                    "to_status": "MENUNGGU",
+                    "changed_by": 5,
+                    "changed_at": "2026-11-21T09:30:00+07:00"
+                },
+                {
+                    "id": 13,
+                    "from_status": "MENUNGGU",
+                    "to_status": "DIBATALKAN",
+                    "changed_by": 5,
+                    "changed_at": "2026-11-21T09:40:00+07:00"
                 }
             ]
         }
