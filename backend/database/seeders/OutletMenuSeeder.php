@@ -18,13 +18,13 @@ class OutletMenuSeeder extends Seeder
             foreach ($menus as $menu) {
                 $isAvailable = true;
 
-                // MN-10 (Butter Croissant) habis di OUT-01
-                if ($outlet->code === 'OUT-01' && $menu->code === 'MN-10') {
+                // Butter Croissant habis di OUT-01
+                if ($outlet->code === 'OUT-01' && $menu->name === 'Butter Croissant') {
                     $isAvailable = false;
                 }
 
-                // MN-07 (Iced Matcha Latte) habis di OUT-02
-                if ($outlet->code === 'OUT-02' && $menu->code === 'MN-07') {
+                // Iced Matcha Latte habis di OUT-02
+                if ($outlet->code === 'OUT-02' && $menu->name === 'Iced Matcha Latte') {
                     $isAvailable = false;
                 }
 

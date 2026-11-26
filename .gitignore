@@ -1,2 +1,5 @@
-docs/PRD.md
+# State kerja mock server (auto-dibuat dari mock-api/state.json)
+mock-api/state.local.json
+mock-api/state.local.json.tmp
+
 docs/DESIGN.md

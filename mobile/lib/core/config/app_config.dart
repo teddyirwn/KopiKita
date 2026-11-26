@@ -4,13 +4,16 @@
 /// supports switching to Laravel API via `--dart-define=API_BASE_URL=...` or
 /// offline in-app mock mode via `--dart-define=USE_MOCK_API=true`.
 class AppConfig {
-  AppConfig({String? apiBaseUrl, bool? useMockApi, this.mockScenario})
-    : apiBaseUrl = _normalizeBaseUrl(apiBaseUrl ?? defaultApiBaseUrl),
-      useMockApi = useMockApi ?? defaultUseMockApi;
+  AppConfig({
+    String? apiBaseUrl,
+    bool? useMockApi,
+    this.mockScenario,
+  })  : apiBaseUrl = _normalizeBaseUrl(apiBaseUrl ?? defaultApiBaseUrl),
+        useMockApi = useMockApi ?? defaultUseMockApi;
 
   static const String defaultApiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://localhost:8000/api/v1',
+    defaultValue: 'http://localhost:4010/api/v1',
   );
 
   static const bool hasCustomApiBaseUrl = bool.hasEnvironment('API_BASE_URL');
@@ -81,10 +84,8 @@ class AppConfig {
     if (path.isEmpty || path == '/') {
       return url;
     }
-    if (RegExp(
-      r'(?:/|\.)(?:png|jpe?g|webp|gif)$',
-      caseSensitive: false,
-    ).hasMatch(path)) {
+    if (RegExp(r'(?:/|\.)(?:png|jpe?g|webp|gif)$', caseSensitive: false)
+        .hasMatch(path)) {
       return url;
     }
 

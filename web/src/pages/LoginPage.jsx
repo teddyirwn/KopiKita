@@ -3,9 +3,8 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { Coffee, Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
-import { api } from "../lib/api";
-import { parseLoginResponse } from "../lib/session";
-import { validateLogin } from "../lib/validateLogin";
+import { login as loginRequest } from "../services/authService";
+import { validateLogin } from "../utils/validateLogin";
 import { useAuthStore } from "../store/authStore";
 
 const LoginPage = () => {
@@ -17,10 +16,7 @@ const LoginPage = () => {
   const [showPassword, setShowPassword] = useState(false);
 
   const login = useMutation({
-    mutationFn: async (credentials) => {
-      const { data } = await api.post("/auth/login", credentials);
-      return parseLoginResponse(data.data);
-    },
+    mutationFn: loginRequest,
     onSuccess: (session) => {
       setSession(session);
       toast.success(`Selamat datang, ${session.user.name}.`);

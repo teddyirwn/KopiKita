@@ -17,6 +17,7 @@ class OutletMenu extends Model
         'outlet_id',
         'menu_id',
         'is_available',
+        'updated_by',
     ];
 
     protected function casts(): array

@@ -7,14 +7,15 @@ use Illuminate\Database\Seeder;
 
 class MenuSeeder extends Seeder
 {
+    /** Alfabet kode menu 6 karakter bebas karakter ambigu (0, O, 1, I, L). */
+    private const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
     public function run(): void
     {
         $menus = [
             // Kategori 1: Kopi Susu
             [
-                'id' => 1,
                 'category_id' => 1,
-                'code' => 'MN-01',
                 'name' => 'Es Kopi Susu Gula Aren',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Espresso house blend, susu segar, dan gula aren organik.',
@@ -22,9 +23,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 2,
                 'category_id' => 1,
-                'code' => 'MN-02',
                 'name' => 'Kopi Susu Pandan',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Kopi susu creamy dengan sirup ekstrak pandan alami.',
@@ -32,9 +31,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 3,
                 'category_id' => 1,
-                'code' => 'MN-03',
                 'name' => 'Kopi Susu Hazelnut',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Perpaduan espresso, susu full cream, dan aroma hazelnut panggang.',
@@ -44,9 +41,7 @@ class MenuSeeder extends Seeder
 
             // Kategori 2: Kopi Klasik
             [
-                'id' => 4,
                 'category_id' => 2,
-                'code' => 'MN-04',
                 'name' => 'Iced Americano',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Double shot espresso dengan air dingin yang menyegarkan.',
@@ -54,9 +49,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 5,
                 'category_id' => 2,
-                'code' => 'MN-05',
                 'name' => 'Hot Cappuccino',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Espresso seimbang dengan steamed milk dan microfoam lembut.',
@@ -64,9 +57,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 6,
                 'category_id' => 2,
-                'code' => 'MN-06',
                 'name' => 'Iced Cafe Latte',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Double shot espresso dengan susu segar dingin tanpa pemanis.',
@@ -76,9 +67,7 @@ class MenuSeeder extends Seeder
 
             // Kategori 3: Non-Kopi
             [
-                'id' => 7,
                 'category_id' => 3,
-                'code' => 'MN-07',
                 'name' => 'Iced Matcha Latte',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Bubuk matcha premium Uji dicampur susu segar dingin.',
@@ -86,9 +75,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 8,
                 'category_id' => 3,
-                'code' => 'MN-08',
                 'name' => 'Dark Chocolate Iced',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Cokelat hitam pekat disajikan dingin dengan susu creamy.',
@@ -96,9 +83,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 9,
                 'category_id' => 3,
-                'code' => 'MN-09',
                 'name' => 'Lychee Iced Tea',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Teh hitam seduh dingin dengan sirup dan buah leci utuh.',
@@ -108,9 +93,7 @@ class MenuSeeder extends Seeder
 
             // Kategori 4: Roti & Camilan
             [
-                'id' => 10,
                 'category_id' => 4,
-                'code' => 'MN-10',
                 'name' => 'Butter Croissant',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Pastry renyah berlapis dengan mentega Prancis panggang hangat.',
@@ -118,9 +101,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 11,
                 'category_id' => 4,
-                'code' => 'MN-11',
                 'name' => 'Chocolate Danish',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Pastry manis berlapis isi dark chocolate stick.',
@@ -128,9 +109,7 @@ class MenuSeeder extends Seeder
                 'is_active' => true,
             ],
             [
-                'id' => 12,
                 'category_id' => 4,
-                'code' => 'MN-12',
                 'name' => 'Smoked Beef & Cheese Sandwich',
                 'image_url' => 'https://placehold.co/400x300?text=Es+Kopi+Susu',
                 'description' => 'Roti panggang isi daging asap, keju cheddar, dan saus mayo.',
@@ -140,10 +119,26 @@ class MenuSeeder extends Seeder
         ];
 
         foreach ($menus as $menu) {
-            Menu::updateOrCreate(
-                ['code' => $menu['code']],
-                $menu
-            );
+            // Kode unik format MN- + 6 karakter acak bebas-ambigu (BR: kode menu unik).
+            $menu['code'] = $this->generateUniqueCode();
+
+            // (kode acak berubah tiap run sehingga tidak boleh dipakai sebagai key).
+            Menu::updateOrCreate(['name' => $menu['name']], $menu);
         }
+    }
+
+    private function generateUniqueCode(): string
+    {
+        $max = strlen(self::CODE_CHARS) - 1;
+
+        do {
+            $code = 'MN-';
+            for ($i = 0; $i < 6; $i++) {
+                $code .= self::CODE_CHARS[random_int(0, $max)];
+            }
+            // withTrashed(): baris soft-deleted tetap menempati unique index.
+        } while (Menu::withTrashed()->where('code', $code)->exists());
+
+        return $code;
     }
 }

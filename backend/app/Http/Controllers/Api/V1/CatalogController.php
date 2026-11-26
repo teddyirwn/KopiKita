@@ -46,6 +46,10 @@ class CatalogController extends Controller
         }
 
         $query = Menu::active()
+            ->whereHas(
+                'outletMenus',
+                fn ($q) => $q->where('outlet_id', $outlet->id)
+            )
             ->with([
                 'category',
                 'outletMenus' => fn ($q) => $q->where('outlet_id', $outlet->id),
