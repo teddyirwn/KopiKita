@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { api } from "../lib/api";
+import { getOutlets, getTodayOrders, updateOrderStatus } from "../services/orderService";
 import { useAuthStore } from "./authStore";
 
 export const useOrderStore = create((set, get) => ({
@@ -12,6 +12,7 @@ export const useOrderStore = create((set, get) => ({
   error: null,
   newOrderIds: [],
   lastSyncedAt: null,
+  pendingOrderId: null,
   pollTimer: null,
   muted: false,
 
@@ -20,7 +21,13 @@ export const useOrderStore = create((set, get) => ({
   toggleMute: () => set((state) => ({ muted: !state.muted })),
 
   setOutletId: (outletId) =>
-    set({ outletId, orders: [], newOrderIds: [], status: "idle" }),
+    set({
+      outletId,
+      orders: [],
+      newOrderIds: [],
+      pendingOrderId: null,
+      status: "idle",
+    }),
 
   acknowledgeNew: () => set({ newOrderIds: [] }),
 
@@ -36,8 +43,7 @@ export const useOrderStore = create((set, get) => ({
     }));
 
     try {
-      const { data } = await api.get("/outlets");
-      const outlets = data.data ?? [];
+      const outlets = await getOutlets();
       set((state) => ({
         outlets,
         outletId: state.outletId ?? outlets[0]?.id ?? null,
@@ -52,12 +58,9 @@ export const useOrderStore = create((set, get) => ({
     if (!outletId) return;
 
     try {
-      const { data } = await api.get(`/admin/outlets/${outletId}/orders`, {
-        params: { date: "today" },
-      });
+      const next = await getTodayOrders(outletId);
       if (get().outletId !== outletId) return; // balapan saat admin ganti outlet
 
-      const next = data.data ?? [];
       const known = new Set(orders.map((order) => order.id));
       const newOrderIds = next
         .filter((order) => !known.has(order.id))
@@ -69,7 +72,11 @@ export const useOrderStore = create((set, get) => ({
           JSON.stringify(next) === JSON.stringify(state.orders)
             ? state.orders
             : next,
-        newOrderIds: newOrderIds.length ? newOrderIds : state.newOrderIds,
+        // Load pertama/outlet baru = baseline, bukan pesanan baru (hindari beep palsu).
+        newOrderIds:
+          orders.length === 0 || newOrderIds.length === 0
+            ? state.newOrderIds
+            : newOrderIds,
         lastSyncedAt: new Date().toISOString(),
         status: "ready",
         error: null,
@@ -87,6 +94,33 @@ export const useOrderStore = create((set, get) => ({
     get().stopPolling();
     get().loadOrders();
     set({ pollTimer: setInterval(() => get().loadOrders(), 5000) });
+  },
+
+  // FE-03: aksi terkunci (BR-02) + konflik status (BR-01). Sukses maupun gagal
+  // selalu menyegarkan antrean supaya kartu basi tidak bisa diklik ulang.
+  setOrderStatus: async (orderId, status, cancelReason) => {
+    const { outletId } = get();
+    set({ pendingOrderId: orderId });
+    try {
+      const data = await updateOrderStatus(
+        orderId,
+        outletId,
+        status,
+        cancelReason,
+      );
+      await get().loadOrders();
+      return { ok: true, message: data.message ?? "Status pesanan diperbarui." };
+    } catch (error) {
+      await get().loadOrders();
+      return {
+        ok: false,
+        message:
+          error.response?.data?.error?.message ??
+          "Gagal mengubah status pesanan.",
+      };
+    } finally {
+      set({ pendingOrderId: null });
+    }
   },
 
   stopPolling: () => {

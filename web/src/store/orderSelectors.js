@@ -35,20 +35,12 @@ export const filterOrders = (orders = [], query = "") => {
   );
 };
 
-export const formatRupiah = (value = 0) =>
-  new Intl.NumberFormat("id-ID", {
-    style: "currency",
-    currency: "IDR",
-    maximumFractionDigits: 0,
-  }).format(value);
+// FE-03 / BR-02: hanya satu langkah maju yang sah; status final tidak punya aksi.
+export const NEXT_ACTION = {
+  MENUNGGU: { to: "DIPROSES", label: "Mulai Proses" },
+  DIPROSES: { to: "SIAP_DIAMBIL", label: "Tandai Siap Diambil" },
+  SIAP_DIAMBIL: { to: "SELESAI", label: "Serahkan & Selesai" },
+};
 
-export const formatClock = (iso) =>
-  iso
-    ? new Intl.DateTimeFormat("id-ID", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-        timeZone: "Asia/Jakarta",
-      }).format(new Date(iso))
-    : "—";
+// BR-01: pembatalan hanya diizinkan saat status masih MENUNGGU.
+export const canCancel = (status) => status === "MENUNGGU";

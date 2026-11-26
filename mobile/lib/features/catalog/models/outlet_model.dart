@@ -36,7 +36,9 @@ class OutletModel {
       locationDetail: (json['location_detail'] as String? ?? '').trim(),
       openTime: hasOpen ? rawOpenTime : '07:00:00',
       closeTime: hasClose ? rawCloseTime : '17:00:00',
-      isOpenNow: json['is_open_now'] as bool? ?? true,
+      isOpenNow: (json['is_open_now'] as bool?) ??
+          (json['is_active'] as bool?) ??
+          true,
       hasExplicitOpenTime: hasOpen,
       hasExplicitCloseTime: hasClose,
     );

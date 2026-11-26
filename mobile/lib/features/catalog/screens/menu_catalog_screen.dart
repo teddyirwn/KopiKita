@@ -3,26 +3,37 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../cart/controllers/cart_controller.dart';
+import '../../cart/screens/cart_screen.dart';
+import '../../cart/widgets/floating_cart_bar.dart';
+import '../../cart/widgets/outlet_switch_confirm_dialog.dart';
+import '../../orders/controllers/order_controller.dart';
 import '../controllers/catalog_controller.dart';
 import '../models/menu_model.dart';
 import '../models/outlet_model.dart';
 import '../widgets/category_filter_bar.dart';
 import '../widgets/menu_item_card.dart';
+import '../widgets/outlet_closed_banner.dart';
 import '../widgets/outlet_status_badge.dart';
 import '../widgets/outlet_switcher_sheet.dart';
 
-/// `[MOB-02]` Outlet-scoped 12-menu catalog screen with 4 category icon tabs,
-/// debounced search, `Habis` indicator (`BR-04`), and closed banner (`BR-07`).
+/// `[MOB-02]` & `[MOB-03]` Outlet-scoped 12-menu catalog screen with 4 category
+/// icon tabs, debounced search, `Habis` indicator (`BR-04`), closed banner (`BR-07`),
+/// inline max-5 portion stepper (`BR-03`), and floating cart bar.
 class MenuCatalogScreen extends StatefulWidget {
   const MenuCatalogScreen({
     super.key,
     required this.authController,
     required this.catalogController,
+    required this.cartController,
+    required this.orderController,
     this.onAddMenu,
   });
 
   final AuthController authController;
   final CatalogController catalogController;
+  final CartController cartController;
+  final OrderController orderController;
   final ValueChanged<MenuModel>? onAddMenu;
 
   @override
@@ -83,21 +94,86 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
     widget.catalogController.clearFilters();
   }
 
-  void _handleAddMenu(MenuModel menu) {
+  void _openCartScreen([OutletModel? fallbackOutlet]) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CartScreen(
+          authController: widget.authController,
+          catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          orderController: widget.orderController,
+          fallbackOutlet: fallbackOutlet,
+        ),
+      ),
+    );
+  }
+
+  void _showMaxLimitFeedback() {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(
+      const SnackBar(
+        content: Text(
+          '${CartController.maxQuantityFeedbackMessage} dalam satu pesanan.',
+        ),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  Future<void> _handleAddMenu(OutletModel activeOutlet, MenuModel menu) async {
     if (widget.onAddMenu != null) {
       widget.onAddMenu!(menu);
       return;
     }
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    messenger?.hideCurrentSnackBar();
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          '${menu.name} dipilih (Keranjang aktif pada tahap MOB-03)',
-        ),
-        duration: const Duration(seconds: 2),
-      ),
+    if (!menu.isAvailable || !activeOutlet.isOpenNow) {
+      return;
+    }
+
+    if (widget.cartController.requiresOutletSwitch(activeOutlet.id)) {
+      final currentOutlet = widget.cartController.outlet!;
+      final confirmed = await showOutletSwitchConfirmDialog(
+        context,
+        currentOutlet: currentOutlet,
+        targetOutlet: activeOutlet,
+        currentItemCount: widget.cartController.totalItemCount,
+        menuName: menu.name,
+      );
+      if (confirmed && mounted) {
+        widget.cartController.replaceOutletAndAdd(
+          outlet: activeOutlet,
+          menu: menu,
+        );
+      }
+      return;
+    }
+
+    final status = widget.cartController.addItem(
+      outlet: activeOutlet,
+      menu: menu,
     );
+    if (status == CartAddStatus.reachedMaxLimit ||
+        status == CartAddStatus.alreadyAtMaxLimit) {
+      _showMaxLimitFeedback();
+    }
+  }
+
+  void _handleIncrementMenu(OutletModel activeOutlet, MenuModel menu) {
+    if (!menu.isAvailable || !activeOutlet.isOpenNow) {
+      return;
+    }
+    final status = widget.cartController.addItem(
+      outlet: activeOutlet,
+      menu: menu,
+    );
+    if (status == CartAddStatus.reachedMaxLimit ||
+        status == CartAddStatus.alreadyAtMaxLimit) {
+      _showMaxLimitFeedback();
+    }
+  }
+
+  void _handleDecrementMenu(MenuModel menu) {
+    widget.cartController.decrementItem(menu.id);
   }
 
   @override
@@ -112,6 +188,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
       listenable: Listenable.merge(<Listenable>[
         widget.authController,
         widget.catalogController,
+        widget.cartController,
       ]),
       builder: (context, _) {
         final activeOutlet = widget.catalogController.selectedOutlet;
@@ -206,6 +283,28 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
             ),
             actions: <Widget>[
               IconButton(
+                key: const Key('catalog_cart_button'),
+                tooltip: 'Keranjang belanja',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => _openCartScreen(activeOutlet),
+                icon: Badge(
+                  isLabelVisible: widget.cartController.totalItemCount > 0,
+                  backgroundColor: colorScheme.primary,
+                  textColor: colorScheme.onPrimary,
+                  label: Text(
+                    '${widget.cartController.totalItemCount}',
+                    style: KopiKitaTypography.tabular(
+                      theme.textTheme.bodySmall,
+                    ).copyWith(
+                      color: colorScheme.onPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                  child: const Icon(PhosphorIconsRegular.shoppingBag),
+                ),
+              ),
+              IconButton(
                 tooltip: isDark
                     ? 'Beralih ke Mode Terang'
                     : 'Beralih ke Mode Gelap',
@@ -248,11 +347,10 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                                     16,
                                     4,
                                   ),
-                                  child: _OutletClosedBanner(
+                                  child: OutletClosedBanner(
                                     key: const Key('outlet_closed_banner'),
                                     operatingHours:
                                         activeOutlet.formattedOperatingHours,
-                                    style: statusColors.dibatalkan,
                                   ),
                                 ),
                               Padding(
@@ -428,12 +526,12 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                           ),
                           sliver: useTwoColumns
                               ? _buildTwoColumnMenuSliver(
+                                  activeOutlet: activeOutlet,
                                   menus: menus,
-                                  isOutletOpen: activeOutlet.isOpenNow,
                                 )
                               : _buildSingleColumnMenuSliver(
+                                  activeOutlet: activeOutlet,
                                   menus: menus,
-                                  isOutletOpen: activeOutlet.isOpenNow,
                                 ),
                         ),
                       ],
@@ -443,25 +541,44 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
               ),
             ),
           ),
+          bottomNavigationBar: widget.cartController.isNotEmpty &&
+                  widget.cartController.outlet != null
+              ? FloatingCartBar(
+                  outlet: widget.cartController.outlet!,
+                  totalItemCount: widget.cartController.totalItemCount,
+                  totalAmount: widget.cartController.totalAmount,
+                  isDifferentOutlet:
+                      widget.cartController.outlet!.id != activeOutlet.id,
+                  onTap: () => _openCartScreen(activeOutlet),
+                )
+              : null,
         );
       },
     );
   }
 
-  Widget _buildMenuCard(MenuModel menu, bool isOutletOpen) {
+  Widget _buildMenuCard(OutletModel activeOutlet, MenuModel menu) {
     final resolvedImageUrl =
         widget.authController.config.resolveMediaUrl(menu.imageUrl);
+    final quantity = widget.cartController.quantityForMenu(
+      menu.id,
+      outletId: activeOutlet.id,
+    );
     return MenuItemCard(
       menu: menu,
-      isOutletOpen: isOutletOpen,
+      isOutletOpen: activeOutlet.isOpenNow,
       resolvedImageUrl: resolvedImageUrl,
-      onAddPressed: () => _handleAddMenu(menu),
+      quantity: quantity,
+      onAddPressed: () => _handleAddMenu(activeOutlet, menu),
+      onIncrement: () => _handleIncrementMenu(activeOutlet, menu),
+      onDecrement: () => _handleDecrementMenu(menu),
+      onMaxLimitTap: _showMaxLimitFeedback,
     );
   }
 
   Widget _buildSingleColumnMenuSliver({
+    required OutletModel activeOutlet,
     required List<MenuModel> menus,
-    required bool isOutletOpen,
   }) {
     return SliverList(
       delegate: SliverChildBuilderDelegate(
@@ -470,7 +587,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
             padding: EdgeInsets.only(
               bottom: index < menus.length - 1 ? 12 : 0,
             ),
-            child: _buildMenuCard(menus[index], isOutletOpen),
+            child: _buildMenuCard(activeOutlet, menus[index]),
           );
         },
         childCount: menus.length,
@@ -479,8 +596,8 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
   }
 
   Widget _buildTwoColumnMenuSliver({
+    required OutletModel activeOutlet,
     required List<MenuModel> menus,
-    required bool isOutletOpen,
   }) {
     final rowCount = (menus.length / 2).ceil();
     return SliverList(
@@ -496,12 +613,12 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
                 Expanded(
-                  child: _buildMenuCard(menus[leftIndex], isOutletOpen),
+                  child: _buildMenuCard(activeOutlet, menus[leftIndex]),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: hasRight
-                      ? _buildMenuCard(menus[rightIndex], isOutletOpen)
+                      ? _buildMenuCard(activeOutlet, menus[rightIndex])
                       : const SizedBox.shrink(),
                 ),
               ],
@@ -509,64 +626,6 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
           );
         },
         childCount: rowCount,
-      ),
-    );
-  }
-}
-
-class _OutletClosedBanner extends StatelessWidget {
-  const _OutletClosedBanner({
-    super.key,
-    required this.operatingHours,
-    required this.style,
-  });
-
-  final String operatingHours;
-  final KopiKitaStatusStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: style.background,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: style.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(
-              PhosphorIconsRegular.clock,
-              size: 20,
-              color: style.foreground,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  'Outlet sedang tutup',
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: style.foreground,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Pemesanan hanya diterima pukul $operatingHours.',
-                  style: KopiKitaTypography.tabular(
-                    theme.textTheme.bodySmall,
-                  ).copyWith(color: style.foreground),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -1,13 +1,15 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\MenuController;
+use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\OrderController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    // Endpoint Publik (Rate limit login maks 10 percobaan/menit sesuai NFR 9.3)
+    // Endpoint Publik 
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
 
@@ -23,13 +25,20 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
 
-        // Grup Pelanggan -> diisi pada Issue [API-05]
+        //  Pelanggan 
         Route::middleware('role:customer')->group(function () {
-            //
+            Route::get('/orders', [OrderController::class, 'index']);
+            Route::post('/orders', [OrderController::class, 'store']);
+            Route::get('/orders/{orderId}', [OrderController::class, 'show']);
+            Route::post('/orders/{orderId}/cancel', [OrderController::class, 'cancel']);
         });
 
         // Grup Operasional Web (barista & admin)
         Route::prefix('admin')->middleware(['role:barista,admin', 'outlet.access'])->group(function () {
+
+            Route::get('/outlets/{outletId}/orders', [AdminOrderController::class, 'index']);
+            Route::patch('/outlets/{outletId}/orders/{orderId}/status', [AdminOrderController::class, 'updateStatus']);
+
             // BR-04: Toggle stok per outlet
             Route::patch('/outlets/{outletId}/menus/{menuId}/availability', [MenuController::class, 'updateAvailability']);
 

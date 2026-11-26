@@ -50,6 +50,29 @@ class MenuModel {
   final bool isAvailable;
   final CategoryModel category;
 
+  MenuModel copyWith({
+    int? id,
+    String? code,
+    String? name,
+    String? description,
+    int? basePrice,
+    String? imageUrl,
+    bool clearImageUrl = false,
+    bool? isAvailable,
+    CategoryModel? category,
+  }) {
+    return MenuModel(
+      id: id ?? this.id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      basePrice: basePrice ?? this.basePrice,
+      imageUrl: clearImageUrl ? null : (imageUrl ?? this.imageUrl),
+      isAvailable: isAvailable ?? this.isAvailable,
+      category: category ?? this.category,
+    );
+  }
+
   @override
   bool operator ==(Object other) {
     return identical(this, other) ||

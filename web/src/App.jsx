@@ -2,8 +2,17 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import LoginPage from "./pages/LoginPage";
-import PlaceholderPage from "./pages/PlaceholderPage";
+import MenuMasterPage from "./pages/MenuMasterPage";
+import MenuStockPage from "./pages/MenuStockPage";
 import QueueBoardPage from "./pages/QueueBoardPage";
+import { useAuthStore } from "./store/authStore";
+
+// FE-05 (RBAC): /master-menu hanya admin; barista diarahkan kembali ke antrean.
+const AdminRoute = ({ children }) => {
+  const user = useAuthStore((state) => state.user);
+
+  return user?.role === "admin" ? children : <Navigate to="/" replace />;
+};
 
 const App = () => {
   return (
@@ -12,16 +21,13 @@ const App = () => {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<QueueBoardPage />} />
-          <Route
-            path="/stok-menu"
-            element={
-              <PlaceholderPage description="Toggle 1-klik status Tersedia / Habis per menu untuk outlet aktif." />
-            }
-          />
+          <Route path="/stok-menu" element={<MenuStockPage />} />
           <Route
             path="/master-menu"
             element={
-              <PlaceholderPage description="Manajemen menu dan kategori khusus admin (tambah, edit, hapus)." />
+              <AdminRoute>
+                <MenuMasterPage />
+              </AdminRoute>
             }
           />
         </Route>

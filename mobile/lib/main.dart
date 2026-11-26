@@ -6,9 +6,12 @@ import 'core/storage/token_storage.dart';
 import 'core/theme/kopikita_theme.dart';
 import 'features/auth/controllers/auth_controller.dart';
 import 'features/auth/screens/login_screen.dart';
+import 'features/cart/controllers/cart_controller.dart';
 import 'features/catalog/controllers/catalog_controller.dart';
 import 'features/catalog/data/catalog_repository.dart';
 import 'features/catalog/screens/outlet_selection_screen.dart';
+import 'features/orders/controllers/order_controller.dart';
+import 'features/orders/data/order_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,11 +23,17 @@ class KopiKitaApp extends StatefulWidget {
     super.key,
     AuthController? authController,
     CatalogController? catalogController,
+    CartController? cartController,
+    OrderController? orderController,
   })  : _injectedAuthController = authController,
-        _injectedCatalogController = catalogController;
+        _injectedCatalogController = catalogController,
+        _injectedCartController = cartController,
+        _injectedOrderController = orderController;
 
   final AuthController? _injectedAuthController;
   final CatalogController? _injectedCatalogController;
+  final CartController? _injectedCartController;
+  final OrderController? _injectedOrderController;
 
   @override
   State<KopiKitaApp> createState() => _KopiKitaAppState();
@@ -36,6 +45,10 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
   late final bool _ownsAuthController;
   late final CatalogController _catalogController;
   late final bool _ownsCatalogController;
+  late final CartController _cartController;
+  late final bool _ownsCartController;
+  late final OrderController _orderController;
+  late final bool _ownsOrderController;
   bool _wasAuthenticated = false;
 
   @override
@@ -71,14 +84,53 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       _ownsCatalogController = true;
     }
 
+    if (widget._injectedCartController != null) {
+      _cartController = widget._injectedCartController!;
+      _ownsCartController = false;
+    } else {
+      _cartController = CartController();
+      _ownsCartController = true;
+    }
+
+    if (widget._injectedOrderController != null) {
+      _orderController = widget._injectedOrderController!;
+      _ownsOrderController = false;
+    } else {
+      final orderRepository = OrderRepository(
+        apiClient: _authController.apiClient,
+      );
+      _orderController = OrderController(
+        repository: orderRepository,
+        tokenProvider: () => _authController.token,
+        onUnauthorized: _authController.handleUnauthorized,
+        onServerTimeUpdated: _authController.updateServerTime,
+      );
+      _ownsOrderController = true;
+    }
+
     _wasAuthenticated = _authController.isAuthenticated;
     _authController.addListener(_handleAuthStateChange);
+    _catalogController.addListener(_handleCatalogChange);
+  }
+
+  void _handleCatalogChange() {
+    _cartController.syncOutlets(_catalogController.outlets);
+    final selectedOutlet = _catalogController.selectedOutlet;
+    if (selectedOutlet != null) {
+      _cartController.syncOutlet(selectedOutlet);
+      _cartController.syncMenusForOutlet(
+        outletId: selectedOutlet.id,
+        menus: _catalogController.menus,
+      );
+    }
   }
 
   void _handleAuthStateChange() {
     final isAuthenticated = _authController.isAuthenticated;
     if (_wasAuthenticated && !isAuthenticated) {
+      _cartController.clear();
       _catalogController.reset();
+      _orderController.reset();
       _navigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
     _wasAuthenticated = isAuthenticated;
@@ -86,7 +138,14 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
 
   @override
   void dispose() {
+    _catalogController.removeListener(_handleCatalogChange);
     _authController.removeListener(_handleAuthStateChange);
+    if (_ownsOrderController) {
+      _orderController.dispose();
+    }
+    if (_ownsCartController) {
+      _cartController.dispose();
+    }
     if (_ownsCatalogController) {
       _catalogController.dispose();
     }
@@ -128,6 +187,8 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       return OutletSelectionScreen(
         authController: _authController,
         catalogController: _catalogController,
+        cartController: _cartController,
+        orderController: _orderController,
       );
     }
     return LoginScreen(authController: _authController);

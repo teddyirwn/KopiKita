@@ -92,8 +92,20 @@ void main() {
       expect(config.resolveMediaUrl(null), isNull);
       expect(config.resolveMediaUrl('   '), isNull);
       expect(
+        config.resolveMediaUrl('https://cdn.kopikita.test/menus/mn-01.jpg'),
+        'https://cdn.kopikita.test/menus/mn-01.jpg',
+      );
+      expect(
         config.resolveMediaUrl('https://placehold.co/400x300?text=Kopi'),
-        'https://placehold.co/400x300?text=Kopi',
+        'https://placehold.co/400x300/png?text=Kopi',
+      );
+      expect(
+        config.resolveMediaUrl('https://placehold.co/400x300/png?text=Kopi'),
+        'https://placehold.co/400x300/png?text=Kopi',
+      );
+      expect(
+        config.resolveMediaUrl('https://placehold.co/400x300/svg?text=Kopi'),
+        'https://placehold.co/400x300/png?text=Kopi',
       );
       expect(
         config.resolveMediaUrl('/storage/menus/mn-01.jpg'),
@@ -130,6 +142,32 @@ void main() {
       expect(merged.locationDetail, 'Lobby Utara, Gedung Sudirman Plaza');
       expect(merged.formattedOperatingHours, '07.00–17.00 WIB');
       expect(merged.isOpenNow, isFalse);
+
+      // Laravel OutletResource returns `is_active` instead of `is_open_now`.
+      final laravelClosedOutlet = OutletModel.fromJson(const <String, dynamic>{
+        'id': 1,
+        'code': 'OUT-01',
+        'name': 'KopiKita Sudirman Plaza',
+        'is_active': false,
+      });
+      expect(laravelClosedOutlet.isOpenNow, isFalse);
+
+      final laravelOpenOutlet = OutletModel.fromJson(const <String, dynamic>{
+        'id': 1,
+        'code': 'OUT-01',
+        'name': 'KopiKita Sudirman Plaza',
+        'is_active': true,
+      });
+      expect(laravelOpenOutlet.isOpenNow, isTrue);
+
+      final precedenceOutlet = OutletModel.fromJson(const <String, dynamic>{
+        'id': 1,
+        'code': 'OUT-01',
+        'name': 'KopiKita Sudirman Plaza',
+        'is_open_now': false,
+        'is_active': true,
+      });
+      expect(precedenceOutlet.isOpenNow, isFalse);
     });
 
     test('CategoryIconResolver maps backend icons and slugs to Phosphor icons',

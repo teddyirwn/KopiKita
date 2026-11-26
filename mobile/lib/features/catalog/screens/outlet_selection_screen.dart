@@ -1,8 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
+import '../../../core/utils/rupiah_formatter.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../cart/controllers/cart_controller.dart';
+import '../../cart/screens/cart_screen.dart';
+import '../../cart/widgets/floating_cart_bar.dart';
+import '../../orders/controllers/order_controller.dart';
+import '../../orders/models/order_model.dart';
+import '../../orders/screens/order_history_screen.dart';
+import '../../orders/screens/order_ticket_screen.dart';
+import '../../orders/widgets/order_status_badge.dart';
 import '../controllers/catalog_controller.dart';
 import '../models/outlet_model.dart';
 import '../widgets/outlet_card.dart';
@@ -15,36 +26,233 @@ class OutletSelectionScreen extends StatefulWidget {
     super.key,
     required this.authController,
     required this.catalogController,
+    required this.cartController,
+    required this.orderController,
+    this.activeOrdersPollingInterval = const Duration(seconds: 5),
+    this.enableActiveOrdersAutoPolling = true,
   });
 
   final AuthController authController;
   final CatalogController catalogController;
+  final CartController cartController;
+  final OrderController orderController;
+  final Duration activeOrdersPollingInterval;
+  final bool enableActiveOrdersAutoPolling;
 
   @override
   State<OutletSelectionScreen> createState() => _OutletSelectionScreenState();
 }
 
-class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
+class _OutletSelectionScreenState extends State<OutletSelectionScreen>
+    with WidgetsBindingObserver {
+  Timer? _activeOrdersPollingTimer;
+  Future<void>? _inFlightActiveOrdersRefresh;
+  bool _isAppResumed = true;
+
+  bool get _isCurrentRoute =>
+      mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+
+  bool get _shouldPollActiveOrders =>
+      widget.enableActiveOrdersAutoPolling &&
+      _isAppResumed &&
+      widget.orderController.activeOrders.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.orderController.addListener(_onOrderControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.catalogController.loadOutletsAndCategories();
+        widget.orderController.loadActiveOrders();
       }
     });
   }
 
-  void _openOutletCatalog(OutletModel outlet) {
+  @override
+  void didUpdateWidget(covariant OutletSelectionScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orderController != widget.orderController) {
+      oldWidget.orderController.removeListener(_onOrderControllerChanged);
+      widget.orderController.addListener(_onOrderControllerChanged);
+    }
+    if (!_shouldPollActiveOrders || !_isCurrentRoute) {
+      _cancelActiveOrdersPollingTimer();
+    } else if (_inFlightActiveOrdersRefresh == null) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final resumed = state == AppLifecycleState.resumed;
+    if (_isAppResumed == resumed) {
+      return;
+    }
+    _isAppResumed = resumed;
+    if (!resumed) {
+      _cancelActiveOrdersPollingTimer();
+      return;
+    }
+    if (_shouldPollActiveOrders && _isCurrentRoute) {
+      unawaited(_refreshActiveOrders(silent: true));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _cancelActiveOrdersPollingTimer();
+    widget.orderController.removeListener(_onOrderControllerChanged);
+    super.dispose();
+  }
+
+  void _onOrderControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    if (!_shouldPollActiveOrders || !_isCurrentRoute) {
+      _cancelActiveOrdersPollingTimer();
+    } else if (_inFlightActiveOrdersRefresh == null &&
+        (_activeOrdersPollingTimer == null ||
+            !_activeOrdersPollingTimer!.isActive)) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  void _cancelActiveOrdersPollingTimer() {
+    _activeOrdersPollingTimer?.cancel();
+    _activeOrdersPollingTimer = null;
+  }
+
+  void _scheduleNextActiveOrdersPoll() {
+    _cancelActiveOrdersPollingTimer();
+    if (!mounted || !_shouldPollActiveOrders || !_isCurrentRoute) {
+      return;
+    }
+    _activeOrdersPollingTimer = Timer(
+      widget.activeOrdersPollingInterval,
+      _onActiveOrdersPollFired,
+    );
+  }
+
+  void _onActiveOrdersPollFired() {
+    _activeOrdersPollingTimer = null;
+    if (!mounted || !_shouldPollActiveOrders || !_isCurrentRoute) {
+      return;
+    }
+    unawaited(_refreshActiveOrders(silent: true));
+  }
+
+  Future<void> _refreshActiveOrders({bool silent = false}) {
+    if (!mounted) {
+      return Future<void>.value();
+    }
+    _cancelActiveOrdersPollingTimer();
+    if (_inFlightActiveOrdersRefresh != null) {
+      return _inFlightActiveOrdersRefresh!;
+    }
+    final future = _executeRefreshActiveOrders(silent: silent);
+    _inFlightActiveOrdersRefresh = future;
+    return future;
+  }
+
+  Future<void> _executeRefreshActiveOrders({required bool silent}) async {
+    try {
+      await widget.orderController.loadActiveOrders(
+        forceRefresh: true,
+        silent: silent,
+      );
+    } finally {
+      _inFlightActiveOrdersRefresh = null;
+      if (mounted) {
+        _scheduleNextActiveOrdersPoll();
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _openOutletCatalog(OutletModel outlet) async {
+    _cancelActiveOrdersPollingTimer();
     widget.catalogController.selectOutlet(outlet);
-    Navigator.of(context).push(
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MenuCatalogScreen(
           authController: widget.authController,
           catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          orderController: widget.orderController,
         ),
       ),
     );
+    if (mounted) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  Future<void> _openCartScreen() async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CartScreen(
+          authController: widget.authController,
+          catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          orderController: widget.orderController,
+          openedFromHome: true,
+          fallbackOutlet: widget.cartController.outlet ??
+              widget.catalogController.selectedOutlet,
+        ),
+      ),
+    );
+    if (mounted) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  Future<void> _openOrderTicket(OrderModel order) async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderTicketScreen(
+          authController: widget.authController,
+          orderController: widget.orderController,
+          order: order,
+          refreshOnInit: true,
+          backButtonLabel: 'Kembali ke Beranda',
+          backButtonIcon: PhosphorIconsRegular.storefront,
+        ),
+      ),
+    );
+    if (mounted) {
+      if (widget.orderController.activeOrders.isNotEmpty) {
+        unawaited(_refreshActiveOrders(silent: true));
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
+  }
+
+  Future<void> _openOrderHistory({int initialTabIndex = 0}) async {
+    _cancelActiveOrdersPollingTimer();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => OrderHistoryScreen(
+          authController: widget.authController,
+          orderController: widget.orderController,
+          initialTabIndex: initialTabIndex,
+        ),
+      ),
+    );
+    if (mounted) {
+      if (widget.orderController.activeOrders.isNotEmpty) {
+        unawaited(_refreshActiveOrders(silent: true));
+      } else {
+        _cancelActiveOrdersPollingTimer();
+      }
+    }
   }
 
   @override
@@ -55,181 +263,482 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: <Widget>[
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: colorScheme.primary,
-                borderRadius: BorderRadius.circular(10),
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[
+        widget.authController,
+        widget.catalogController,
+        widget.cartController,
+        widget.orderController,
+      ]),
+      builder: (context, _) {
+        final user = widget.authController.currentUser;
+        final outlets = widget.catalogController.outlets;
+        final isLoading = widget.catalogController.isLoadingOutlets;
+        final errorMessage = widget.catalogController.outletsError;
+        final activeOrders = widget.orderController.activeOrders;
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Row(
+              children: <Widget>[
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: ExcludeSemantics(
+                    child: Icon(
+                      PhosphorIconsBold.coffee,
+                      color: colorScheme.onPrimary,
+                      size: 20,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Flexible(
+                  child: Text(
+                    'KopiKita',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+            actions: <Widget>[
+              IconButton(
+                key: const Key('outlet_screen_orders_button'),
+                tooltip: 'Pesanan & Riwayat',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => _openOrderHistory(
+                  initialTabIndex:
+                      widget.orderController.activeOrders.isEmpty ? 1 : 0,
+                ),
+                icon: const Icon(PhosphorIconsRegular.receipt),
               ),
-              child: ExcludeSemantics(
-                child: Icon(
-                  PhosphorIconsBold.coffee,
-                  color: colorScheme.onPrimary,
-                  size: 20,
+              IconButton(
+                key: const Key('outlet_screen_cart_button'),
+                tooltip: 'Keranjang belanja',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: _openCartScreen,
+                icon: Badge(
+                  isLabelVisible: widget.cartController.totalItemCount > 0,
+                  backgroundColor: colorScheme.primary,
+                  textColor: colorScheme.onPrimary,
+                  label: Text(
+                    '${widget.cartController.totalItemCount}',
+                    style: KopiKitaTypography.tabular(
+                      theme.textTheme.bodySmall,
+                    ).copyWith(
+                      color: colorScheme.onPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11,
+                    ),
+                  ),
+                  child: const Icon(PhosphorIconsRegular.shoppingBag),
+                ),
+              ),
+              IconButton(
+                tooltip: isDark
+                    ? 'Beralih ke Mode Terang'
+                    : 'Beralih ke Mode Gelap',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () =>
+                    widget.authController.toggleThemeMode(platformBrightness),
+                icon: Icon(
+                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
+                ),
+              ),
+              IconButton(
+                key: const Key('logout_button'),
+                tooltip: 'Keluar',
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: widget.authController.isLoading
+                    ? null
+                    : widget.authController.logout,
+                icon: const Icon(PhosphorIconsRegular.signOut),
+              ),
+              const SizedBox(width: 4),
+            ],
+          ),
+          body: SafeArea(
+            child: user == null
+                ? const SizedBox.shrink()
+                : RefreshIndicator(
+                    onRefresh: () => Future.wait<void>(<Future<void>>[
+                      widget.catalogController.loadOutletsAndCategories(
+                        forceRefresh: true,
+                      ),
+                      _refreshActiveOrders(silent: false),
+                    ]),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        return SingleChildScrollView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 720),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  _CustomerWelcomeCard(
+                                    name: user.name,
+                                    email: user.email,
+                                    phoneNumber: user.phoneNumber ?? '-',
+                                    useMockApi:
+                                        widget.authController.useMockApi,
+                                  ),
+                                  if (activeOrders.isNotEmpty) ...<Widget>[
+                                    const SizedBox(height: 16),
+                                    _ActiveOrdersSection(
+                                      orders: activeOrders,
+                                      isRefreshing: widget
+                                          .orderController.isLoadingActiveOrders,
+                                      isAutoPolling:
+                                          widget.enableActiveOrdersAutoPolling,
+                                      pollingIntervalSeconds: widget
+                                          .activeOrdersPollingInterval
+                                          .inSeconds,
+                                      onRefresh: () => unawaited(
+                                        _refreshActiveOrders(silent: false),
+                                      ),
+                                      onViewHistory: () =>
+                                          _openOrderHistory(initialTabIndex: 1),
+                                      onOrderTap: _openOrderTicket,
+                                    ),
+                                  ],
+                                  const SizedBox(height: 20),
+                                  Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: Text(
+                                          'Pilih Outlet KopiKita',
+                                          style: theme.textTheme.headlineSmall,
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              statusColors.diproses.background,
+                                          borderRadius: BorderRadius.circular(
+                                            9999,
+                                          ),
+                                          border: Border.all(
+                                            color: statusColors.diproses.border,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          '${outlets.length} Outlet',
+                                          style: KopiKitaTypography.tabular(
+                                            theme.textTheme.bodySmall,
+                                          ).copyWith(
+                                            color: statusColors
+                                                .diproses.foreground,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Pilih outlet perkantoran tujuan pengambilan pre-order Anda.',
+                                    style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  if (isLoading && outlets.isEmpty)
+                                    _LoadingOutletsCard(
+                                      colorScheme: colorScheme,
+                                    )
+                                  else if (errorMessage != null &&
+                                      outlets.isEmpty)
+                                    _ErrorOutletsCard(
+                                      message: errorMessage,
+                                      style: statusColors.dibatalkan,
+                                      onRetry: () => widget.catalogController
+                                          .loadOutletsAndCategories(
+                                        forceRefresh: true,
+                                      ),
+                                    )
+                                  else if (outlets.isEmpty)
+                                    _EmptyOutletsCard(
+                                      onRetry: () => widget.catalogController
+                                          .loadOutletsAndCategories(
+                                        forceRefresh: true,
+                                      ),
+                                    )
+                                  else ...<Widget>[
+                                    if (errorMessage != null) ...<Widget>[
+                                      _ErrorOutletsCard(
+                                        message: errorMessage,
+                                        style: statusColors.dibatalkan,
+                                        onRetry: () => widget.catalogController
+                                            .loadOutletsAndCategories(
+                                          forceRefresh: true,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+                                    ],
+                                    for (int i = 0;
+                                        i < outlets.length;
+                                        i++) ...<Widget>[
+                                      OutletCard(
+                                        outlet: outlets[i],
+                                        isSelected: widget.catalogController
+                                                .selectedOutlet?.id ==
+                                            outlets[i].id,
+                                        onTap: () =>
+                                            _openOutletCatalog(outlets[i]),
+                                      ),
+                                      if (i < outlets.length - 1)
+                                        const SizedBox(height: 12),
+                                    ],
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+          ),
+          bottomNavigationBar: widget.cartController.isNotEmpty &&
+                  widget.cartController.outlet != null
+              ? FloatingCartBar(
+                  outlet: widget.cartController.outlet!,
+                  totalItemCount: widget.cartController.totalItemCount,
+                  totalAmount: widget.cartController.totalAmount,
+                  onTap: _openCartScreen,
+                )
+              : null,
+        );
+      },
+    );
+  }
+}
+
+class _ActiveOrdersSection extends StatelessWidget {
+  const _ActiveOrdersSection({
+    required this.orders,
+    required this.isRefreshing,
+    required this.isAutoPolling,
+    required this.pollingIntervalSeconds,
+    required this.onRefresh,
+    required this.onViewHistory,
+    required this.onOrderTap,
+  });
+
+  final List<OrderModel> orders;
+  final bool isRefreshing;
+  final bool isAutoPolling;
+  final int pollingIntervalSeconds;
+  final VoidCallback onRefresh;
+  final VoidCallback onViewHistory;
+  final ValueChanged<OrderModel> onOrderTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final statusColors = theme.extension<KopiKitaStatusColors>()!;
+
+    return Column(
+      key: const Key('active_orders_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Pesanan Aktif',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                  if (isAutoPolling)
+                    Text(
+                      'Diperbarui otomatis setiap $pollingIntervalSeconds detik',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+              key: const Key('active_orders_count_badge'),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: statusColors.menunggu.background,
+                borderRadius: BorderRadius.circular(9999),
+                border: Border.all(color: statusColors.menunggu.border),
+              ),
+              child: Text(
+                '${orders.length} Aktif',
+                style: KopiKitaTypography.tabular(
+                  theme.textTheme.bodySmall,
+                ).copyWith(
+                  color: statusColors.menunggu.foreground,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            const SizedBox(width: 10),
-            const Text('KopiKita'),
+            const SizedBox(width: 4),
+            TextButton(
+              key: const Key('active_orders_history_button'),
+              onPressed: onViewHistory,
+              child: const Text('Riwayat'),
+            ),
+            IconButton(
+              key: const Key('refresh_active_orders_button'),
+              tooltip: 'Segarkan pesanan aktif',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: isRefreshing ? null : onRefresh,
+              icon: isRefreshing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(PhosphorIconsRegular.arrowClockwise, size: 20),
+            ),
           ],
         ),
-        actions: <Widget>[
-          IconButton(
-            tooltip:
-                isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: () =>
-                widget.authController.toggleThemeMode(platformBrightness),
-            icon: Icon(
-              isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
-            ),
+        const SizedBox(height: 8),
+        for (int i = 0; i < orders.length; i++) ...<Widget>[
+          _ActiveOrderShortcutCard(
+            order: orders[i],
+            inkWellKey: i == 0
+                ? const Key('active_order_shortcut_card')
+                : Key('active_order_tap_${orders[i].id}'),
+            onTap: () => onOrderTap(orders[i]),
           ),
-          IconButton(
-            key: const Key('logout_button'),
-            tooltip: 'Keluar',
-            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            onPressed: widget.authController.isLoading
-                ? null
-                : widget.authController.logout,
-            icon: const Icon(PhosphorIconsRegular.signOut),
-          ),
-          const SizedBox(width: 4),
+          if (i < orders.length - 1) const SizedBox(height: 10),
         ],
-      ),
-      body: SafeArea(
-        child: ListenableBuilder(
-          listenable: Listenable.merge(<Listenable>[
-            widget.authController,
-            widget.catalogController,
-          ]),
-          builder: (context, _) {
-            final user = widget.authController.currentUser;
-            if (user == null) {
-              return const SizedBox.shrink();
-            }
+      ],
+    );
+  }
+}
 
-            final outlets = widget.catalogController.outlets;
-            final isLoading = widget.catalogController.isLoadingOutlets;
-            final errorMessage = widget.catalogController.outletsError;
+class _ActiveOrderShortcutCard extends StatelessWidget {
+  const _ActiveOrderShortcutCard({
+    required this.order,
+    required this.inkWellKey,
+    required this.onTap,
+  });
 
-            return RefreshIndicator(
-              onRefresh: () => widget.catalogController.loadOutletsAndCategories(
-                forceRefresh: true,
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 720),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: <Widget>[
-                            _CustomerWelcomeCard(
-                              name: user.name,
-                              email: user.email,
-                              phoneNumber: user.phoneNumber ?? '-',
-                              useMockApi: widget.authController.useMockApi,
-                            ),
-                            const SizedBox(height: 20),
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: Text(
-                                    'Pilih Outlet KopiKita',
-                                    style: theme.textTheme.headlineSmall,
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: statusColors.diproses.background,
-                                    borderRadius: BorderRadius.circular(9999),
-                                    border: Border.all(
-                                      color: statusColors.diproses.border,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    '${outlets.length} Outlet',
-                                    style: KopiKitaTypography.tabular(
-                                      theme.textTheme.bodySmall,
-                                    ).copyWith(
-                                      color: statusColors.diproses.foreground,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Pilih outlet perkantoran tujuan pengambilan pre-order Anda.',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            if (isLoading && outlets.isEmpty)
-                              _LoadingOutletsCard(colorScheme: colorScheme)
-                            else if (errorMessage != null && outlets.isEmpty)
-                              _ErrorOutletsCard(
-                                message: errorMessage,
-                                style: statusColors.dibatalkan,
-                                onRetry: () => widget.catalogController
-                                    .loadOutletsAndCategories(
-                                  forceRefresh: true,
-                                ),
-                              )
-                            else if (outlets.isEmpty)
-                              _EmptyOutletsCard(
-                                onRetry: () => widget.catalogController
-                                    .loadOutletsAndCategories(
-                                  forceRefresh: true,
-                                ),
-                              )
-                            else ...<Widget>[
-                              if (errorMessage != null) ...<Widget>[
-                                _ErrorOutletsCard(
-                                  message: errorMessage,
-                                  style: statusColors.dibatalkan,
-                                  onRetry: () => widget.catalogController
-                                      .loadOutletsAndCategories(
-                                    forceRefresh: true,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                              for (int i = 0; i < outlets.length; i++) ...<Widget>[
-                                OutletCard(
-                                  outlet: outlets[i],
-                                  isSelected: widget.catalogController
-                                          .selectedOutlet?.id ==
-                                      outlets[i].id,
-                                  onTap: () => _openOutletCatalog(outlets[i]),
-                                ),
-                                if (i < outlets.length - 1)
-                                  const SizedBox(height: 12),
-                              ],
-                            ],
-                          ],
-                        ),
+  final OrderModel order;
+  final Key inkWellKey;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+
+    return Semantics(
+      button: true,
+      label:
+          'Buka tiket pesanan ${order.pickupCode}, status ${order.status.label}',
+      child: Card(
+        key: Key('active_order_card_${order.id}'),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: inkWellKey,
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: KopiKitaColors.ticketBg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: KopiKitaColors.ticketBorder),
+                    ),
+                    child: const ExcludeSemantics(
+                      child: Icon(
+                        PhosphorIconsRegular.ticket,
+                        color: KopiKitaColors.mangoTango,
+                        size: 22,
                       ),
                     ),
-                  );
-                },
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                order.pickupCode,
+                                style: KopiKitaTypography.pickupCode(
+                                  fontSize: 18,
+                                  color: colorScheme.onSurface,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            OrderStatusBadge(status: order.status),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          order.outlet.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${order.totalQuantity} porsi • ${RupiahFormatter.format(order.totalAmount)}',
+                          style: KopiKitaTypography.tabular(
+                            theme.textTheme.bodySmall,
+                          ).copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          order.formattedCreatedAtWib,
+                          style: KopiKitaTypography.tabular(
+                            theme.textTheme.bodySmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ExcludeSemantics(
+                    child: Icon(
+                      PhosphorIconsRegular.arrowRight,
+                      size: 18,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );
@@ -337,13 +846,15 @@ class _CustomerWelcomeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      phoneNumber,
-                      style: KopiKitaTypography.tabular(
-                        theme.textTheme.bodySmall,
-                      ).copyWith(
-                        color: colorScheme.onSurface,
-                        fontWeight: FontWeight.w600,
+                    Flexible(
+                      child: Text(
+                        phoneNumber,
+                        style: KopiKitaTypography.tabular(
+                          theme.textTheme.bodySmall,
+                        ).copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -359,10 +870,12 @@ class _CustomerWelcomeCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Pre-Order 07.00–17.00 WIB',
-                      style: KopiKitaTypography.tabular(
-                        theme.textTheme.bodySmall,
+                    Flexible(
+                      child: Text(
+                        'Pre-Order 07.00–17.00 WIB',
+                        style: KopiKitaTypography.tabular(
+                          theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ],

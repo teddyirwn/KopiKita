@@ -21,6 +21,12 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'outlet.access' => EnsureOutletAccess::class,
         ]);
+        $middleware->redirectGuestsTo(function (Request $request) {
+            if ($request->is('api/*')) {
+                return null;
+            }
+            return '/login';
+        });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(function (AuthenticationException $e, Request $request) {
@@ -45,6 +51,23 @@ return Application::configure(basePath: dirname(__DIR__))
                         'details' => $e->errors(),
                     ],
                 ], 422);
+            }
+        });
+        $exceptions->render(function (\App\Exceptions\DomainException $e, Request $request) {
+            if ($request->is('api/*')) {
+                $error = [
+                    'code' => $e->errorCode,
+                    'message' => $e->getMessage(),
+                ];
+
+                if (!empty($e->details)) {
+                    $error['details'] = $e->details;
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'error' => $error,
+                ], $e->statusCode);
             }
         });
     })->create();
