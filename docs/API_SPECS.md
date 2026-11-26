@@ -409,7 +409,7 @@ Daftar pesanan milik pelanggan, urut terbaru.
 | group   | `history` | Hanya status `SELESAI`, `DIBATALKAN`                |
 | (tanpa) | —         | Semua status                                        |
 
-**Response 200** — `data`: array [OrderResource](#orderresource).
+**Response 200** — `data`: array [OrderResource](#orderresource). `pickup_code` hanya field respons — tidak dipakai sebagai filter query.
 
 ### `POST /orders`
 
@@ -448,7 +448,7 @@ Buat pesanan. Aturan bisnis yang ditegakkan server:
 
 **Response 201** — `data`: [OrderResource](#orderresource) lengkap dengan `outlet`, `items`, status awal `MENUNGGU`, dan `pickup_code`.
 
-**Error**: `PHONE_NUMBER_REQUIRED`, `RESOURCE_NOT_FOUND`, `OUTLET_CLOSED`, `PICKUP_DATE_INVALID`, `ACTIVE_ORDER_LIMIT_REACHED`, `MAX_QUANTITY_EXCEEDED`, `MENU_UNAVAILABLE` (semua 422), `VALIDATION_ERROR`, `UNAUTHENTICATED`.
+**Error**: 404 `RESOURCE_NOT_FOUND` (outlet tidak ada atau tidak aktif — sama dengan katalog), 422 `PHONE_NUMBER_REQUIRED`, `OUTLET_CLOSED`, `PICKUP_DATE_INVALID`, `ACTIVE_ORDER_LIMIT_REACHED`, `MAX_QUANTITY_EXCEEDED`, `MENU_UNAVAILABLE`, `VALIDATION_ERROR`, 401 `UNAUTHENTICATED`.
 
 Contoh error `MAX_QUANTITY_EXCEEDED`:
 
