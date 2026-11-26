@@ -9,16 +9,17 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'outlet_id', 'is_active','phone_number'])]
+#[Fillable(['name', 'email', 'password', 'role', 'outlet_id', 'is_active','phone_number','profile_photo_url'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use  HasApiTokens, HasFactory, Notifiable;
+    use  HasApiTokens, HasFactory, Notifiable,SoftDeletes;
 
     public const ROLE_CUSTOMER = 'customer';
     public const ROLE_BARISTA  = 'barista';
