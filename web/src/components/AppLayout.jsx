@@ -10,6 +10,9 @@ const PAGE_TITLES = {
   "/": "Antrean Pesanan",
   "/stok-menu": "Stok Menu Outlet",
   "/master-menu": "Master Menu",
+  "/master-outlet": "Master Outlet",
+  "/master-pengguna": "Master Pengguna",
+  "/master-kategori": "Master Kategori",
 };
 
 const AppLayout = () => {

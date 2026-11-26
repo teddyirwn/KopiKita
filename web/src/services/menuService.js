@@ -7,11 +7,6 @@ export const getOutletMenus = async (outletId, params = {}) => {
   return data.data ?? { outlet: null, menus: [] };
 };
 
-export const getCategories = async () => {
-  const { data } = await apiClient.get("/categories");
-  return data.data ?? [];
-};
-
 export const updateMenuAvailability = async (outletId, menuId, isAvailable) => {
   const { data } = await apiClient.patch(
     `/admin/outlets/${outletId}/menus/${menuId}/availability`,

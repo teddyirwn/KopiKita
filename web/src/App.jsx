@@ -1,13 +1,16 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import CategoryMasterPage from "./pages/CategoryMasterPage";
 import LoginPage from "./pages/LoginPage";
 import MenuMasterPage from "./pages/MenuMasterPage";
 import MenuStockPage from "./pages/MenuStockPage";
+import OutletMasterPage from "./pages/OutletMasterPage";
 import QueueBoardPage from "./pages/QueueBoardPage";
+import UserMasterPage from "./pages/UserMasterPage";
 import { useAuthStore } from "./store/authStore";
 
-// FE-05 (RBAC): /master-menu hanya admin; barista diarahkan kembali ke antrean.
+// FE-05 (RBAC): halaman master data hanya admin; barista diarahkan ke antrean.
 const AdminRoute = ({ children }) => {
   const user = useAuthStore((state) => state.user);
 
@@ -27,6 +30,30 @@ const App = () => {
             element={
               <AdminRoute>
                 <MenuMasterPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/master-outlet"
+            element={
+              <AdminRoute>
+                <OutletMasterPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/master-pengguna"
+            element={
+              <AdminRoute>
+                <UserMasterPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/master-kategori"
+            element={
+              <AdminRoute>
+                <CategoryMasterPage />
               </AdminRoute>
             }
           />

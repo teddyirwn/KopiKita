@@ -5,6 +5,9 @@ import {
   LogOut,
   Package,
   Settings,
+  Store,
+  Tags,
+  Users,
   X,
 } from "lucide-react";
 import { logout as logoutRequest } from "../services/authService";
@@ -21,6 +24,9 @@ const NAV_ITEMS = [
     icon: Settings,
     adminOnly: true,
   },
+  { to: "/master-outlet", label: "Outlet", icon: Store, adminOnly: true },
+  { to: "/master-pengguna", label: "Pengguna", icon: Users, adminOnly: true },
+  { to: "/master-kategori", label: "Kategori", icon: Tags, adminOnly: true },
 ];
 
 const AppSidebar = ({ open, onClose }) => {
