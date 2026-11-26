@@ -184,7 +184,7 @@ erDiagram
 | Katalog           | GET    | /api/v1/outlets                                              | Semua terautentikasi | Daftar outlet aktif beserta jam buka dan flag `is_open_now` (BR-07).                                                                                                                              |
 | Katalog           | GET    | /api/v1/categories                                           | Semua terautentikasi | Daftar kategori menu aktif terurut berdasarkan `sort_order` beserta `icon`.                                                                                                                       |
 | Katalog           | GET    | /api/v1/outlets/{outletId}/menus                             | Semua terautentikasi | Daftar menu per outlet lengkap dengan `image_url` dan `is_available` (BR-04); dukung `?category_id=` & `?search=`.                                                                                |
-| Pesanan (Mobile)  | POST   | /api/v1/orders                                               | customer             | Membuat pesanan baru; menegakkan BR-03, BR-04, BR-05, BR-06, BR-07.                                                                                                                               |
+| Pesanan (Mobile)  | POST   | /api/v1/orders                                               | customer             | Membuat pesanan baru (`outlet_id`, `pickup_date` opsional, `items`, `customer_note`); prasyarat `phone_number` (`PHONE_NUMBER_REQUIRED`) dan maks 3 pesanan aktif (`ACTIVE_ORDER_LIMIT_REACHED`); menegakkan BR-03 s.d. BR-07. |
 | Pesanan (Mobile)  | GET    | /api/v1/orders                                               | customer             | Daftar pesanan milik pelanggan login; filter `?scope=active` atau `?scope=history`.                                                                                                               |
 | Pesanan (Mobile)  | GET    | /api/v1/orders/{orderId}                                     | customer             | Detail pesanan milik sendiri (item snapshot, pickup code, log status).                                                                                                                            |
 | Pesanan (Mobile)  | POST   | /api/v1/orders/{orderId}/cancel                              | customer             | Membatalkan pesanan milik sendiri khusus jika status masih `MENUNGGU` (BR-01).                                                                                                                    |
@@ -359,6 +359,8 @@ Request:
   ]
 }
 ```
+
+Catatan payload: `pickup_date` opsional (default = sekarang, zona `Asia/Jakarta`); nilai selain hari ini ditolak `422 PICKUP_DATE_INVALID`. Prasyarat: akun wajib memiliki `phone_number` (`422 PHONE_NUMBER_REQUIRED`) dan maksimal 3 pesanan aktif (`422 ACTIVE_ORDER_LIMIT_REACHED`).
 
 Response `201 Created`:
 
@@ -744,9 +746,12 @@ Response Error `422 Unprocessable Entity`:
 | 422         | OUTLET_CLOSED                 | `POST /orders` dilakukan di luar `07:00:00`–`17:00:00` WIB (BR-07).                     | Tampilkan banner jam operasional; pertahankan isi keranjang.                       |
 | 422         | MENU_UNAVAILABLE              | Satu/lebih menu di keranjang ditandai "Habis" (BR-04).                                  | Tandai item habis pada layar keranjang agar dihapus pelanggan.                     |
 | 422         | MAX_QUANTITY_EXCEEDED         | Jumlah untuk salah satu `menu_id` (setelah agregasi duplikat) `< 1` atau `> 5` (BR-03). | Tampilkan peringatan batas maks 5 porsi per menu.                                  |
+| 422         | PHONE_NUMBER_REQUIRED         | Pelanggan memesan tanpa `phone_number` pada profilnya.                                  | Arahkan melengkapi nomor HP di Pengaturan.                                         |
+| 422         | ACTIVE_ORDER_LIMIT_REACHED    | Pelanggan sudah punya 3 pesanan aktif (`MENUNGGU`/`DIPROSES`/`SIAP_DIAMBIL`).            | Arahkan menyelesaikan/membatalkan pesanan aktif lebih dulu.                        |
+| 422         | PICKUP_DATE_INVALID           | `pickup_date` yang dikirim bukan tanggal hari ini (WIB) (BR-06).                        | Kirim tanpa `pickup_date` (default hari ini) atau pakai tanggal hari ini.          |
 | 422         | INVALID_STATUS_TRANSITION     | Percobaan melompat status, mundur status, atau mengubah status final (BR-02).           | Muat ulang papan antrean dan kunci aksi ke transisi sah.                           |
 | 422         | ORDER_CANNOT_BE_CANCELLED     | Pembatalan saat status sudah `DIPROSES`, `SIAP_DIAMBIL`, atau `SELESAI` (BR-01).        | Sembunyikan tombol batal dan refresh status.                                       |
-| 500         | PICKUP_CODE_GENERATION_FAILED | Gagal membuat kode unik 6 karakter setelah batas retry (BR-06).                         | Tampilkan opsi coba lagi.                                                          |
+| 500         | PICKUP_CODE_EXHAUSTED         | Gagal membuat kode unik 6 karakter setelah batas retry (BR-06).                         | Tampilkan opsi coba lagi.                                                          |
 | 429         | TOO_MANY_REQUESTS             | Melewati rate limit login, OTP, reset/ganti password, atau unggah foto (BR-09).         | Nonaktifkan tombol dan tampilkan hitung mundur dari `details.retry_after_seconds`. |
 | 422         | OTP_INVALID                   | OTP salah atau tidak ada OTP aktif untuk email tersebut (BR-09).                        | Tampilkan error pada kolom OTP; izinkan input ulang.                               |
 | 422         | OTP_EXPIRED                   | OTP lewat 10 menit (BR-09).                                                             | Arahkan meminta OTP baru.                                                          |
@@ -1098,6 +1103,8 @@ Kriteria Selesai:
 - [ ] `POST /api/v1/orders` menolak pesanan di luar jam operasional outlet tujuan (default `07:00:00–17:00:00 WIB`, `422 OUTLET_CLOSED`, BR-07).
 - [ ] Payload item digabungkan berdasarkan `menu_id` sebelum validasi sehingga duplikasi item > 5 tetap ditolak (`422 MAX_QUANTITY_EXCEEDED`, BR-03).
 - [ ] Di dalam `DB::transaction()`, sistem menolak item habis (`422 MENU_UNAVAILABLE`, BR-04), menyalin `menu_name_snapshot` & `unit_price_snapshot` dari DB (BR-05), dan menghasilkan `pickup_code` 6 karakter alfabet bebas-ambigu unik per `pickup_date` dengan mekanisme retry (BR-06).
+- [ ] `POST /api/v1/orders` menolak pelanggan tanpa `phone_number` (`422 PHONE_NUMBER_REQUIRED`) dan pelanggan yang sudah punya 3 pesanan aktif (`422 ACTIVE_ORDER_LIMIT_REACHED`).
+- [ ] `pickup_date` opsional (default hari ini WIB); nilai selain hari ini ditolak `422 PICKUP_DATE_INVALID`. Bila retry pembuatan `pickup_code` habis, dibalas `500 PICKUP_CODE_EXHAUSTED`.
 - [ ] `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, dan `POST /api/v1/orders/{id}/cancel` hanya berlaku untuk pemilik pesanan; pembatalan memakai `lockForUpdate()` dan hanya sukses jika status masih `MENUNGGU` (BR-01).
 
 **6. `[API-06]` Endpoint Antrean Barista, State Machine & Feature Tests 7 Aturan**
