@@ -94,9 +94,7 @@ const OrderDetailDialog = ({ orderId, onClose }) => {
               {detail.outlet && (
                 <div>
                   <dt className="text-base-content/50">Outlet</dt>
-                  <dd className="font-semibold">
-                    {detail.outlet.code} — {detail.outlet.name}
-                  </dd>
+                  <dd className="font-semibold">{detail.outlet.name}</dd>
                 </div>
               )}
               {detail.customer && (
@@ -143,9 +141,12 @@ const OrderDetailDialog = ({ orderId, onClose }) => {
             </section>
 
             {detail.customer_note && (
-              <p className="rounded-xs bg-base-200 px-3 py-2 text-sm text-base-content/80 italic">
-                “{detail.customer_note}”
-              </p>
+              <div>
+                <p className="mb-1 text-sm font-semibold">Catatan</p>
+                <p className="rounded-xs bg-base-200 px-3 py-2 text-sm text-base-content/80 italic">
+                  “{detail.customer_note}”
+                </p>
+              </div>
             )}
 
             {detail.status === "DIBATALKAN" && detail.cancel_reason && (
