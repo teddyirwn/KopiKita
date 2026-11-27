@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Coffee, Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
 import { login as loginRequest } from "../services/authService";
 import { validateLogin } from "../utils/validateLogin";
@@ -47,9 +47,7 @@ const LoginPage = () => {
     <main className="flex min-h-screen items-center justify-center bg-base-300 p-4">
       <section className="w-full max-w-sm rounded-box bg-base-100 p-6 shadow-[var(--kk-shadow-card)]">
         <header className="mb-6 flex flex-col items-center gap-2 text-center">
-          <span className="flex size-11 items-center justify-center rounded-md bg-primary text-primary-content">
-            <Coffee aria-hidden="true" size={24} />
-          </span>
+          <img src="/logo.png" alt="" className="size-11" />
           <div>
             <h1 className="font-display text-2xl font-bold text-base-content">
               KopiKita
@@ -70,7 +68,7 @@ const LoginPage = () => {
               name="email"
               type="email"
               autoComplete="username"
-              placeholder="contoh: johndoe@gmail.com"
+              placeholder="johndoe@gmail.com"
               className="input input-lg w-full"
               value={form.email}
               onChange={handleChange}
@@ -101,6 +99,7 @@ const LoginPage = () => {
                 name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
+                placeholder="••••••••"
                 className="input input-lg w-full pr-14"
                 value={form.password}
                 onChange={handleChange}
