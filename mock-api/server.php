@@ -2,7 +2,7 @@
 /**
  * Mock API KopiKita
  * ------------------------------------------------------------------
- * Kontrak: docs/API_SPECS.md (38 endpoint) + docs/openapi.yaml.
+ * Kontrak: docs/API_SPECS.md (40 endpoint) + docs/openapi.yaml.
  * File ini DI-COMMIT ke git, bersama seed mock-api/state.json.
  *
  * Jalankan:
@@ -45,7 +45,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 // ---------------------------------------------------------------------------
 
 /** Naikkan saat bentuk state berubah: state.local.json lama otomatis dibangun ulang. */
-const STATE_VERSION = 2;
+const STATE_VERSION = 3;
 
 const STATE_FILE = __DIR__ . '/state.local.json';
 const SEED_FILE = __DIR__ . '/state.json';
@@ -299,6 +299,7 @@ function seedState(): array
     }
 
     $seed['otp'] = [];
+    $seed['device_tokens'] = [];
     $seed['version'] = STATE_VERSION;
 
     return $seed;
@@ -339,7 +340,7 @@ function loadState(): array
         return $state;
     }
 
-    foreach (['outlets', 'categories', 'menus', 'orders', 'users', 'otp', 'outlet_menus', 'unavailable'] as $key) {
+    foreach (['outlets', 'categories', 'menus', 'orders', 'users', 'otp', 'device_tokens', 'outlet_menus', 'unavailable'] as $key) {
         if (!isset($decoded[$key]) || !is_array($decoded[$key])) {
             $decoded[$key] = [];
         }
@@ -983,8 +984,13 @@ if ($method === 'POST' && $path === '/api/v1/auth/reset-password') {
         respondError('OTP_INVALID', 'Kode OTP salah, atau tidak ada OTP aktif untuk email tersebut.', 422);
     }
 
+    $resetUserId = (int) $state['users'][$index]['id'];
     $state['users'][$index]['password'] = $password;
     $state['users'][$index]['token'] = null; // semua token lama dicabut
+    $state['device_tokens'] = array_values(array_filter(
+        $state['device_tokens'],
+        static fn(array $row): bool => (int) ($row['user_id'] ?? 0) !== $resetUserId
+    ));
     unset($state['otp'][$email]);
     saveState($state);
 
@@ -1103,6 +1109,92 @@ if ($method === 'PUT' && $path === '/api/v1/profile/password') {
     saveState($state);
 
     respondSuccess(null, 'Password berhasil diperbarui');
+}
+
+// ---------------------------------------------------------------------------
+// 2b. Device token push notification (customer)
+// ---------------------------------------------------------------------------
+
+function deviceTokenResource(array $row): array
+{
+    return [
+        'id' => (int) $row['id'],
+        'platform' => (string) $row['platform'],
+        'last_used_at' => (string) $row['last_used_at'],
+    ];
+}
+
+if ($method === 'POST' && $path === '/api/v1/device-tokens') {
+    $user = requireRole($state, ['customer']);
+
+    $token = trim((string) ($body['token'] ?? ''));
+    $platform = strtolower(trim((string) ($body['platform'] ?? '')));
+
+    $fields = [];
+    if ($token === '') {
+        $fields['token'] = 'Token perangkat wajib diisi.';
+    } elseif (textLength($token) < 10 || textLength($token) > 255) {
+        $fields['token'] = 'Token perangkat harus 10–255 karakter.';
+    }
+    if (!in_array($platform, ['android', 'ios'], true)) {
+        $fields['platform'] = 'Platform harus android atau ios.';
+    }
+    if ($fields !== []) {
+        failFields($fields, 'Data device token belum valid.');
+    }
+
+    $now = serverTime();
+    $foundIndex = null;
+    foreach ($state['device_tokens'] as $idx => $row) {
+        if ((string) ($row['token'] ?? '') === $token) {
+            $foundIndex = (int) $idx;
+            break;
+        }
+    }
+
+    if ($foundIndex !== null) {
+        // Auto-reassign kepemilikan jika ganti akun di perangkat yang sama.
+        $state['device_tokens'][$foundIndex]['user_id'] = (int) $user['id'];
+        $state['device_tokens'][$foundIndex]['platform'] = $platform;
+        $state['device_tokens'][$foundIndex]['last_used_at'] = $now;
+        $record = $state['device_tokens'][$foundIndex];
+    } else {
+        $record = [
+            'id' => nextId($state['device_tokens']),
+            'user_id' => (int) $user['id'],
+            'token' => $token,
+            'platform' => $platform,
+            'last_used_at' => $now,
+        ];
+        $state['device_tokens'][] = $record;
+    }
+
+    saveState($state);
+    respondSuccess(deviceTokenResource($record), 'Device token berhasil didaftarkan');
+}
+
+if ($method === 'DELETE' && $path === '/api/v1/device-tokens') {
+    $user = requireRole($state, ['customer']);
+
+    $token = trim((string) ($body['token'] ?? ''));
+    $fields = [];
+    if ($token === '') {
+        $fields['token'] = 'Token perangkat wajib diisi.';
+    } elseif (textLength($token) < 10 || textLength($token) > 255) {
+        $fields['token'] = 'Token perangkat harus 10–255 karakter.';
+    }
+    if ($fields !== []) {
+        failFields($fields, 'Data device token belum valid.');
+    }
+
+    $userId = (int) $user['id'];
+    $state['device_tokens'] = array_values(array_filter(
+        $state['device_tokens'],
+        static fn(array $row): bool => !((int) ($row['user_id'] ?? 0) === $userId && (string) ($row['token'] ?? '') === $token)
+    ));
+    saveState($state);
+
+    respondSuccess(null, 'Device token berhasil dihapus');
 }
 
 // ---------------------------------------------------------------------------
@@ -1511,6 +1603,21 @@ if ($method === 'PATCH' && preg_match('#^/api/v1/admin/outlets/(\d+)/orders/(\d+
         'changed_at' => $changedAt,
     ];
     saveState($state);
+
+    if (in_array($targetStatus, [STATUS_SIAP_DIAMBIL, STATUS_DIBATALKAN], true)) {
+        $customerTokens = array_values(array_filter(
+            $state['device_tokens'],
+            static fn(array $row): bool => (int) ($row['user_id'] ?? 0) === (int) $order['customer_id']
+        ));
+        error_log(sprintf(
+            '[mock-api] FCM push order #%d (%s -> %s) ke %d perangkat customer #%d',
+            (int) $order['id'],
+            $order['pickup_code'],
+            $targetStatus,
+            count($customerTokens),
+            (int) $order['customer_id']
+        ));
+    }
 
     respondSuccess(orderResource($state, $order, true), "Status pesanan diperbarui ke {$targetStatus}");
 }

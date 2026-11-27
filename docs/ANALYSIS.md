@@ -3,9 +3,9 @@
 | Atribut           | Detail                                                                                                                                    |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Produk            | KopiKita Pre-Order System (MVP — 3 Outlet Perkantoran)                                                                                    |
-| Tech Stack        | Laravel API (Backend), React (Web Barista/Admin), Flutter (Mobile Pelanggan), MySQL (Database), SMTP Email (OTP), Fonnte WhatsApp Gateway |
-| Referensi Dokumen | `PRD.md`, `DESIGN.md`, `design/tokens.css`                                                                                                |
-| Tanggal           | 23 November 2026 (revisi 1.1: 25 November 2026; revisi 1.2: 26 November 2026)                                                             |
+| Tech Stack        | Laravel API (Backend), React (Web Barista/Admin), Flutter (Mobile Pelanggan), MySQL (Database), SMTP Email (OTP), Firebase Cloud Messaging (FCM HTTP v1 API) |
+| Referensi Dokumen | `PRD.md`, `DESIGN.md`, `design/tokens.css`                                                                                                                     |
+| Tanggal           | 23 November 2026 (revisi 1.1: 25 November 2026; revisi 1.2: 26 November 2026; revisi 1.3: 27 November 2026)                                                  |
 | Zona Waktu Sistem | `Asia/Jakarta` (WIB / UTC+7)                                                                                                              |
 
 ## Catatan Revisi 1.1 (25 November 2026)
@@ -26,6 +26,15 @@
 | Alur & integrasi | 3.5 menjadi alur 2 langkah; 3.6 menjadi notifikasi `SIAP_DIAMBIL` tanpa tabel log (best-effort, idempoten via state machine).                |
 | Breakdown task   | API-01 (9 tabel), API-02 (38 endpoint), API-11, API-12, FE-08, MOB-06 disesuaikan; QA-25–QA-30 direvisi di `PRD.md`.                         |
 
+## Catatan Revisi 1.3 (27 November 2026)
+
+| Area             | Perubahan pada dokumen ini                                                                                                                                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ERD              | Batalnya Fonnte WhatsApp; ditambah tabel **`user_device_tokens`** (`1:N` dari `users`) untuk multi-device FCM token — total **10 tabel aplikasi**.                                                                                                                                         |
+| Kontrak API      | 38 → **40 endpoint**: ditambah `POST /api/v1/device-tokens` dan `DELETE /api/v1/device-tokens` (khusus `customer`), serta contoh #14.                                                                                                                                                       |
+| Alur & integrasi | Bagian 3.6 diganti penuh menjadi **Push Notification Otomatis Mobile (FCM HTTP v1 API)** untuk dua pemicu (`DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` oleh staf); `BR-09` ikut membersihkan `user_device_tokens`.                                                                |
+| Breakdown task   | 26 → **27 issue**: `API-01` (10 tabel), `API-02` (40 endpoint), `API-11` (hapus `user_device_tokens`), `API-12` (Backend FCM HTTP v1 + device token), `MOB-06` (helper text HP), dan issue baru **`MOB-07`** (Push Notification FCM Flutter). `QA-28`–`QA-31` disesuaikan di `PRD.md`. |
+
 ## 1. Pertanyaan & Asumsi
 
 > [!NOTE]
@@ -41,7 +50,7 @@ Keputusan desain berikut dipilih karena permintaan fitur belum merinci detailnya
 - Riwayat pesanan berupa endpoint terpisah dari antrean (`/admin/orders/history`) dengan default status final `SELESAI,DIBATALKAN`, berpaginasi; barista otomatis dikunci ke outletnya.
 - Reset password **2 langkah** (kirim OTP → set password baru dengan OTP dalam satu request) agar alur lebih ringkas; tahap `reset_token` dihapus. OTP 6 digit, 10 menit, maks 5 kali salah; respons anti-enumerasi akun.
 - Foto profil disimpan di disk `public` (JPG/PNG/WebP, maks 2 MB); `profile_photo_url` berupa URL absolut. Ganti email tanpa verifikasi pada MVP.
-- WhatsApp hanya untuk `SIAP_DIAMBIL` (pesanan siap diambil), asinkron via queue, idempoten via dispatch tunggal state machine, best-effort tanpa tabel log, dan tidak memblokir perubahan status. Belum ada mekanisme opt-in/opt-out (lihat Pertanyaan Terbuka #7 di `PRD.md`).
+- Push notification mobile memakai **FCM HTTP v1 API** dengan target MVP **Android terlebih dahulu** (field `platform` sudah mendukung `android|ios`; sertifikat APNs iOS bersifat opsional/pasca-MVP). Pemicu hanya transisi `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` oleh barista/admin (pembatalan mandiri pelanggan tidak memicu push), berjalan asinkron via queue (`afterCommit()`), idempoten via state machine, best-effort tanpa tabel log, serta auto-prune untuk token `UNREGISTERED`. Multi-device via `user_device_tokens`, dan tidak ada toggle opt-out terpisah di dalam aplikasi (mengikuti izin OS, dengan fallback polling 5–10 detik). `phone_number` pelanggan tetap wajib untuk kontak darurat/pembatalan barista (BR-04).
 
 ## 2. Entity Relationship Diagram (ERD)
 
@@ -57,6 +66,7 @@ erDiagram
     MENUS ||--o{ ORDER_ITEMS : "direferensikan oleh"
     USERS ||--o{ ORDERS : "membuat"
     USERS ||--o{ ORDER_STATUS_LOGS : "mengubah status"
+    USERS ||--o{ USER_DEVICE_TOKENS : "mendaftarkan"
     ORDERS ||--|{ ORDER_ITEMS : "terdiri dari"
     ORDERS ||--o{ ORDER_STATUS_LOGS : "mencatat riwayat"
     OUTLETS {
@@ -144,6 +154,15 @@ erDiagram
         timestamp expires_at
         timestamp last_sent_at
     }
+    USER_DEVICE_TOKENS {
+        bigint id PK
+        bigint user_id FK
+        varchar token UK
+        enum platform
+        timestamp last_used_at
+        timestamp created_at
+        timestamp updated_at
+    }
 ```
 
 ### 2.2 Ringkasan Entitas, Kolom Penting, Constraint & Relasi
@@ -159,6 +178,7 @@ erDiagram
 | order_items         | `id`, `order_id`, `menu_id`, `menu_name_snapshot`, `unit_price_snapshot` (`INT UNSIGNED`), `quantity` (`TINYINT UNSIGNED`), `subtotal` (`INT UNSIGNED`)                                                                                  | PK (`id`), INDEX (`order_id`), CHECK (`quantity BETWEEN 1 AND 5`)                                                                                                                                                                | Menegakkan batas maksimal 5 porsi per menu (BR-03) dan membekukan harga saat checkout agar perubahan harga menu di masa depan tidak mengubah pesanan lama (BR-05).                                                                                      |
 | order_status_logs   | `id`, `order_id`, `from_status` (`NULLABLE`), `to_status`, `changed_by_user_id`, `changed_at`                                                                                                                                            | PK (`id`), INDEX (`order_id`, `changed_at`)                                                                                                                                                                                      | Audit trail setiap perpindahan status pesanan untuk pelacakan operasional dan SLA respon barista.                                                                                                                                                       |
 | password_reset_otps | `email` (PK, `VARCHAR(150)`), `otp_hash`, `attempts` (`TINYINT UNSIGNED DEFAULT 0`), `expires_at`, `last_sent_at` (`NULLABLE`)                                                                                                           | PK (`email`)                                                                                                                                                                                                                     | Satu OTP aktif per email (upsert menghanguskan OTP lama); OTP ter-hash 10 menit, maks 5 percobaan (BR-09). Tidak memakai FK ke `users` agar pencarian tidak membocorkan keberadaan akun; baris dihapus setelah reset sukses atau dibersihkan terjadwal. |
+| user_device_tokens  | `id`, `user_id` (FK -> `users.id` ON DELETE CASCADE), `token` (`VARCHAR(255)`), `platform` (`ENUM('android','ios')`), `last_used_at` (`TIMESTAMP`), `created_at`, `updated_at`                                                         | PK (`id`), UNIQUE `uq_user_device_tokens_token` (`token`), INDEX `idx_user_device_tokens_user_id` (`user_id`)                                                                                                                     | Menyimpan FCM device token pelanggan (multi-device `1:N`). Upsert berdasarkan `token` otomatis memindahkan `user_id` saat ganti akun di perangkat sama; token `UNREGISTERED` otomatis dihapus (BR-10).                                                |
 
 ## 3. Kontrak API (Laravel REST API & Mock API)
 
@@ -173,7 +193,7 @@ erDiagram
 - **Rate limit:** Pelanggaran mengembalikan `429` dengan `error.code = TOO_MANY_REQUESTS`, `details.retry_after_seconds`, dan header `Retry-After`.
 - **Simulasi Error di Mock API:** Tim mobile (Flutter) dan frontend (React) dapat mengirim header `X-Mock-Scenario: OUTLET_CLOSED | MENU_UNAVAILABLE | MAX_QUANTITY_EXCEEDED | INVALID_STATUS_TRANSITION | ORDER_CANNOT_BE_CANCELLED | OTP_INVALID | TOO_MANY_REQUESTS` ke Mock API untuk menguji tampilan error tanpa menunggu backend selesai.
 
-### 3.2 Daftar Lengkap Endpoint (38 Endpoint MVP)
+### 3.2 Daftar Lengkap Endpoint (40 Endpoint MVP)
 
 | Grup              | Method | Endpoint                                                     | Peran Diizinkan      | Keterangan & Aturan Bisnis                                                                                                                                                                        |
 | ----------------- | ------ | ------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -213,8 +233,10 @@ erDiagram
 | User (Web)        | PUT    | /api/v1/admin/users/{userId}                                 | admin                | Ubah barista; customer → `403 USER_NOT_MANAGEABLE`.                                                                                                                                               |
 | User (Web)        | DELETE | /api/v1/admin/users/{userId}                                 | admin                | Soft delete barista + cabut token; customer → `403 USER_NOT_MANAGEABLE`.                                                                                                                          |
 | Kategori (Web)    | POST   | /api/v1/admin/categories                                     | admin                | Tambah kategori (`name`, `slug`, `icon`, `sort_order`).                                                                                                                                           |
-| Kategori (Web)    | PUT    | /api/v1/admin/categories/{categoryId}                        | admin                | Ubah kategori.                                                                                                                                                                                    |
-| Kategori (Web)    | DELETE | /api/v1/admin/categories/{categoryId}                        | admin                | Soft delete; `422 CATEGORY_IN_USE` bila masih dipakai menu aktif.                                                                                                                                 |
+| Kategori (Web)      | PUT    | /api/v1/admin/categories/{categoryId}                        | admin                | Ubah kategori.                                                                                                                                                                                    |
+| Kategori (Web)      | DELETE | /api/v1/admin/categories/{categoryId}                        | admin                | Soft delete; `422 CATEGORY_IN_USE` bila masih dipakai menu aktif.                                                                                                                                 |
+| Notifikasi (Mobile) | POST   | /api/v1/device-tokens                                        | customer             | Mendaftarkan atau memperbarui (`upsert`) FCM device token (`token`, `platform: android\|ios`); otomatis memindahkan `user_id` bila token dipakai akun lain di perangkat sama (BR-10).              |
+| Notifikasi (Mobile) | DELETE | /api/v1/device-tokens                                        | customer             | Menghapus FCM device token milik akun login saat logout (`token`); bersifat idempoten (BR-10).                                                                                                    |
 
 ### 3.3 Contoh Request & Response Endpoint Inti
 
@@ -733,6 +755,34 @@ Response Error `422 Unprocessable Entity`:
 }
 ```
 
+**14. Manajemen Device Token FCM (`POST` & `DELETE /api/v1/device-tokens`, khusus `customer`)**
+
+a. `POST /api/v1/device-tokens` — Request:
+
+```json
+{
+  "token": "fcm_eXaMpLeToKeN9876543210",
+  "platform": "android"
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "success": true,
+  "message": "Device token berhasil didaftarkan",
+  "meta": { "server_time": "2026-11-27T08:15:00+07:00" },
+  "data": {
+    "id": 1,
+    "platform": "android",
+    "last_used_at": "2026-11-27T08:15:00+07:00"
+  }
+}
+```
+
+b. `DELETE /api/v1/device-tokens` — Request `{ "token": "fcm_eXaMpLeToKeN9876543210" }` → Response `200 OK` dengan `data: null` (idempoten).
+
 ### 3.4 Kamus Kode HTTP & Error Code Bisnis
 
 | HTTP Status | error.code                    | Kondisi Pemicu                                                                          | Contoh Penanganan di Klien                                                         |
@@ -827,7 +877,7 @@ sequenceDiagram
     U->>API: POST /auth/reset-password (email, otp, password, password_confirmation)
     API->>API: Validasi format password (gagal format tidak memakan percobaan OTP)
     API->>DB: Cocokkan hash OTP, hitung percobaan, cek kedaluwarsa
-    API->>DB: Set password, hapus OTP, cabut semua token
+    API->>DB: Set password, hapus OTP, cabut semua token & hapus device token
     API-->>U: 200 OK
 ```
 
@@ -851,7 +901,7 @@ RateLimiter::for('forgot-password', fn (Request $r) => [
 
 Handler `ThrottleRequestsException` dipetakan ke envelope `429 TOO_MANY_REQUESTS` dengan `details.retry_after_seconds` dan header `Retry-After`. Kunci limiter berbasis email dipakai tanpa memeriksa apakah email terdaftar sehingga perilakunya identik untuk semua email. Urutan validasi `reset-password`: format password → keberadaan OTP (`OTP_INVALID` seragam) → kedaluwarsa → `Hash::check`; counter `attempts` hanya bertambah saat OTP salah. Baris `password_reset_otps` yang kedaluwarsa dibersihkan oleh scheduler harian.
 
-### 3.6 Notifikasi WhatsApp Otomatis Saat Pesanan Siap Diambil (Fonnte, BR-10)
+### 3.6 Push Notification Otomatis Mobile (FCM HTTP v1 API, BR-10)
 
 ```mermaid
 sequenceDiagram
@@ -860,19 +910,27 @@ sequenceDiagram
     participant API as Laravel API
     participant DB as MySQL
     participant Q as Queue Worker
-    participant F as Fonnte API
-    actor C as Pelanggan
-    B->>API: PATCH .../orders/{id}/status (SIAP_DIAMBIL)
-    API->>DB: BEGIN, lockForUpdate, update SIAP_DIAMBIL, tulis log, COMMIT
+    participant FCM as FCM HTTP v1 API
+    actor C as Pelanggan (Flutter)
+    B->>API: PATCH .../orders/{id}/status (SIAP_DIAMBIL atau DIBATALKAN)
+    API->>DB: BEGIN, lockForUpdate, update status, tulis log, COMMIT
     API-->>B: 200 OK
-    API--)Q: Dispatch SendOrderReadyWhatsapp setelah commit (tepat sekali per pesanan)
-    Q->>DB: Baca order + items snapshot + outlet + nomor HP pelanggan
-    Q->>F: POST /send (target, message, countryCode)
-    alt status true
-        F--)C: Pesan WhatsApp pesanan siap diambil
-    else status false / timeout
-        Q->>Q: Retry (maks 3, backoff 30/120/300)
-        Q->>DB: Setelah retry habis: tercatat di failed_jobs
+    API--)Q: Dispatch SendOrderStatusPush setelah commit (tepat sekali per event)
+    Q->>DB: Baca order + items snapshot + outlet + user_device_tokens pelanggan
+    alt Pelanggan punya device token
+        loop Untuk setiap device token aktif
+            Q->>FCM: POST /v1/projects/{project_id}/messages:send (Bearer OAuth2)
+            alt HTTP 200 OK
+                FCM--)C: Push notification (heads-up / tap deep-link order_id)
+            else 404 UNREGISTERED / token invalid
+                Q->>DB: Hapus baris token dari user_device_tokens (tanpa retry)
+            else Error transien 5xx / timeout
+                Q->>Q: Retry (maks 3, backoff 30/120/300)
+                Q->>DB: Setelah retry habis: tercatat di failed_jobs
+            end
+        end
+    else Tidak punya device token
+        Q->>Q: Skip + log info (tanpa retry)
     end
 ```
 
@@ -880,59 +938,72 @@ sequenceDiagram
 
 ```php
 // config/services.php
-'fonnte' => [
-    'enabled'  => env('FONNTE_ENABLED', false),
-    'token'    => env('FONNTE_TOKEN'),
-    'base_url' => env('FONNTE_BASE_URL', 'https://api.fonnte.com'),
+'fcm' => [
+    'enabled'          => env('FCM_ENABLED', false),
+    'project_id'       => env('FCM_PROJECT_ID'),
+    'credentials_path' => env('FCM_CREDENTIALS_PATH'),
+    'base_url'         => env('FCM_BASE_URL', 'https://fcm.googleapis.com'),
 ],
 ```
 
-**Klien HTTP.** Token dikirim langsung di header `Authorization` tanpa awalan `Bearer`; sukses dinilai dari body `status`, karena Fonnte dapat membalas HTTP 200 dengan `status: false` (`target invalid`, `token invalid`, `device disconnected`).
+**Klien HTTP (`FcmClient`).** Menggunakan **FCM HTTP v1 API** (`POST {FCM_BASE_URL}/v1/projects/{project_id}/messages:send`). Token akses OAuth2 (`https://www.googleapis.com/auth/firebase.messaging`) diperoleh dari kredensial Service Account JSON (`FCM_CREDENTIALS_PATH`) melalui JWT assertion RS256 dan di-cache selama ±50 menit (`Cache::remember`).
 
 ```php
-$response = Http::withHeaders(['Authorization' => config('services.fonnte.token')])
-    ->asForm()->timeout(15)
-    ->post(config('services.fonnte.base_url').'/send', [
-        'target'      => $target,        // 62812xxxxxxx
-        'message'     => $message,
-        'countryCode' => '62',
-    ]);
-
-$ok = $response->successful() && data_get($response->json(), 'status') === true;
+$response = Http::withToken($accessToken)
+    ->timeout(15)
+    ->post(
+        rtrim((string) config('services.fcm.base_url'), '/').'/v1/projects/'.config('services.fcm.project_id').'/messages:send',
+        ['message' => $messagePayload]
+    );
 ```
+
+Klasifikasi hasil per token:
+- **Sukses (`200 OK`):** pengiriman selesai.
+- **Token kedaluwarsa/tidak terdaftar (`404` dengan error `UNREGISTERED`, atau `400` dengan token invalid):** hapus token dari `user_device_tokens` segera tanpa retry.
+- **Kegagalan transien (`429`, `500`, `503`, atau timeout/connection exception):** lempar exception agar job di-retry.
 
 **Job & pemicu**
 
 ```php
-// Di OrderStatusService, setelah transisi DIPROSES -> SIAP_DIAMBIL berhasil
-SendOrderReadyWhatsapp::dispatch($order->id)->afterCommit();
+// Di OrderService::transitionStatusByStaff, setelah commit untuk DIPROSES -> SIAP_DIAMBIL
+// atau MENUNGGU -> DIBATALKAN (hanya pemicu oleh barista/admin, bukan cancelByCustomer)
+if (in_array($nextStatus, [Order::STATUS_SIAP_DIAMBIL, Order::STATUS_DIBATALKAN], true)) {
+    SendOrderStatusPush::dispatch($order->id, $nextStatus)->afterCommit();
+}
 
-class SendOrderReadyWhatsapp implements ShouldQueue
+class SendOrderStatusPush implements ShouldQueue
 {
     public int $tries = 3;
     public array $backoff = [30, 120, 300];
-    public int $timeout = 20;
-    // handle(): normalisasi nomor (tanpa nomor -> skip + log, tanpa retry)
-    //           -> bangun pesan dari snapshot -> kirim -> selesai
-    // failed(): job masuk failed_jobs (payload memuat order_id)
+    public int $timeout = 30;
+    // handle(): baca order + items snapshot + outlet + user_device_tokens
+    //           -> bila token kosong: log info & return (tanpa retry)
+    //           -> loop kirim ke tiap token; UNREGISTERED -> delete token; error transien -> throw untuk retry
+    // failed(): job masuk failed_jobs (payload memuat order_id & targetStatus)
 }
 ```
 
-**Idempotensi tanpa tabel log.** Transisi `DIPROSES → SIAP_DIAMBIL` hanya dapat sukses sekali seumur hidup pesanan (state machine + `lockForUpdate`), dan `afterCommit()` mencegah dispatch untuk transaksi yang rollback — job ter-dispatch tepat satu kali per pesanan. Retry job hanya terjadi pada kegagalan. Jendela duplikat sempit (worker crash di antara kirim sukses dan penyelesaian job) diterima sebagai risiko best-effort; pastikan `retry_after` queue > timeout job (default 90 > 20, aman).
+**Idempotensi tanpa tabel log.** Transisi `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` saling eksklusif dan masing-masing hanya dapat sukses sekali seumur hidup pesanan (state machine + `lockForUpdate`), sementara `afterCommit()` mencegah dispatch untuk transaksi yang rollback — job ter-dispatch tepat satu kali per event pada pesanan. Retry job hanya terjadi pada kegagalan transien. Jendela duplikat sempit (worker crash di antara kirim sukses dan penyelesaian job) diterima sebagai risiko best-effort; pastikan `retry_after` queue > timeout job (default `90` > `30`, aman).
 
-**Normalisasi nomor:** buang `+` dan spasi, ganti awalan `0` dengan `62` (`0812…` → `62812…`). Pelanggan tanpa `phone_number` dilewati, dicatat di log aplikasi, dan job tidak di-retry.
+**Payload FCM (`SIAP_DIAMBIL` & `DIBATALKAN` oleh staf):**
 
-**Template pesan**
+- **`SIAP_DIAMBIL` (`ORDER_READY`):**
+  - `notification.title`: `Pesanan {pickup_code} Siap Diambil!`
+  - `notification.body`: `{outlet_name} · {ringkasan_item} · Total Rp {total_amount} (bayar di kasir)` (`{ringkasan_item}` dari snapshot BR-05, mis. `2× Es Kopi Susu Gula Aren, 1× Smoked Beef & Cheese Sandwich`; `{total_amount}` = `number_format($order->total_amount, 0, ',', '.')` → `72.000`).
+  - `data`: `{"type":"ORDER_READY","order_id":"104","pickup_code":"K7P9M2","status":"SIAP_DIAMBIL","outlet_name":"KopiKita Sudirman Plaza"}` (seluruh nilai `data` bertipe `string` sesuai syarat FCM HTTP v1).
+- **`DIBATALKAN` oleh staf (`ORDER_CANCELLED`):**
+  - `notification.title`: `Pesanan {pickup_code} Dibatalkan`
+  - `notification.body`: `{outlet_name}: {cancel_reason}`
+  - `data`: `{"type":"ORDER_CANCELLED","order_id":"104","pickup_code":"K7P9M2","status":"DIBATALKAN","outlet_name":"KopiKita Sudirman Plaza","cancel_reason":"..."}`
+- **`android`:** `{"priority":"HIGH","notification":{"channel_id":"kopikita_orders"}}`.
 
-```text
-Pesanan *{pickup_code}* di {outlet_name} sudah siap diambil.
-{list_menu}
-Total Rp {total_amount} (bayar di kasir).
-```
+**Penanganan di Aplikasi Mobile (Flutter):**
+- Paket: `firebase_core`, `firebase_messaging`, dan `flutter_local_notifications` (target MVP Android terlebih dahulu; APNs iOS pasca-MVP).
+- Meminta izin notifikasi OS setelah login berhasil; mendengarkan `FirebaseMessaging.instance.onTokenRefresh` untuk selalu meng-upsert token terbaru via `POST /api/v1/device-tokens`.
+- Saat **foreground** (`FirebaseMessaging.onMessage`), tampilkan heads-up local notification pada channel `kopikita_orders` (`Importance.max`) dan panggil refresh pesanan aktif pada `OrderController`.
+- Saat notifikasi **diketuk** (`onMessageOpenedApp` maupun `getInitialMessage` dari kondisi terminated), baca `message.data['order_id']` dan navigasikan langsung ke `OrderTicketScreen` untuk pesanan tersebut.
 
-Rendering: `{list_menu}` = satu baris per item `- {quantity}× {menu_name_snapshot}` (BR-05, bukan nama menu live); `{total_amount}` = `number_format($order->total_amount, 0, ',', '.')` → `72.000`.
-
-**Operasional:** jalankan `php artisan queue:work` (Supervisor di produksi); set `FONNTE_ENABLED=false` di lokal/CI dan gunakan `Http::fake()` pada test; pantau kegagalan via `php artisan queue:failed` / tabel `failed_jobs` (tidak ada tabel log khusus).
+**Operasional:** jalankan `php artisan queue:work` (Supervisor di produksi); set `FCM_ENABLED=false` di lokal/CI dan gunakan `Http::fake()` pada test; pantau kegagalan via `php artisan queue:failed` / tabel `failed_jobs` (tidak ada tabel log khusus).
 
 ## 4. Diagram Status Pesanan (Transisi yang Boleh & yang Ditolak)
 
@@ -999,7 +1070,7 @@ flowchart LR
 | DIBATALKAN   | DIBATALKAN    | DITOLAK   | —                                                   | 422 INVALID_STATUS_TRANSITION (status final)  |
 
 > [!NOTE]
-> Transisi `DIPROSES` → `SIAP_DIAMBIL` adalah satu-satunya transisi yang memicu notifikasi WhatsApp (BR-10, lihat 3.6). Transisi lain, termasuk `SELESAI` dan `DIBATALKAN`, tidak mengirim pesan.
+> Hanya transisi `DIPROSES` → `SIAP_DIAMBIL` dan `MENUNGGU` → `DIBATALKAN` **oleh staf** (`barista`/`admin`) yang memicu push notification FCM (BR-10, lihat 3.6). Transisi lain (`MENUNGGU` → `DIPROSES`, `SIAP_DIAMBIL` → `SELESAI`, serta pembatalan mandiri pelanggan via `POST /orders/{id}/cancel`) tidak mengirim push notification.
 
 ### 4.4 Penanganan Konkurensi (Race Condition)
 
@@ -1009,7 +1080,7 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 - Baris pesanan dikunci dengan pessimistic lock: `Order::whereKey($id)->lockForUpdate()->firstOrFail()` (`SELECT ... FOR UPDATE`).
 - Transaksi yang lebih dulu mendapatkan kunci memeriksa status terkini (`MENUNGGU`), memperbarui status, dan mencatat `order_status_logs`.
 - Transaksi kedua otomatis membaca status terbaru setelah kunci dilepas, lalu gagal validasi transisi dengan HTTP `409 ORDER_STATUS_CONFLICT` atau `422 ORDER_CANNOT_BE_CANCELLED`.
-- Untuk transisi ke `SIAP_DIAMBIL`, job WhatsApp didispatch dengan `afterCommit()` sehingga pesan tidak pernah terkirim untuk transaksi yang di-rollback.
+- Untuk transisi ke `SIAP_DIAMBIL` atau `DIBATALKAN` oleh staf, job push notification FCM didispatch dengan `afterCommit()` sehingga notifikasi tidak pernah terkirim untuk transaksi yang di-rollback.
 
 ## 5. Breakdown Task (GitHub Issues)
 
@@ -1024,12 +1095,12 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 > [!TIP]
 > Ganti placeholder assignee (`@backend-dev`, `@frontend-dev`, `@mobile-dev`) dengan username GitHub anggota tim sebenarnya saat memindahkan daftar issue di bawah ke tab GitHub Issues.
 
-### 5.2 Ringkasan 26 GitHub Issues
+### 5.2 Ringkasan 27 GitHub Issues
 
-| Kode   | Judul Issue                                                                                       | Label    | Assignee      | Dependensi |
-| ------ | ------------------------------------------------------------------------------------------------- | -------- | ------------- | ---------- |
-| API-01 | Setup Laravel API, Migrasi MySQL 9 Tabel & Seeder (3 Outlet, 4 Kategori, 12 Menu)                 | API      | @backend-dev  | —          |
-| API-02 | Spesifikasi OpenAPI 3.0 & Mock API dengan Seed Fixture & Simulasi Error                           | API      | @backend-dev  | —          |
+| Kode   | Judul Issue                                                                                              | Label    | Assignee      | Dependensi    |
+| ------ | -------------------------------------------------------------------------------------------------------- | -------- | ------------- | ------------- |
+| API-01 | Setup Laravel API, Migrasi MySQL 10 Tabel & Seeder (3 Outlet, 4 Kategori, 12 Menu)                       | API      | @backend-dev  | —             |
+| API-02 | Spesifikasi OpenAPI 3.0 (40 Endpoint) & Mock API dengan Seed Fixture & Simulasi Error                    | API      | @backend-dev  | —             |
 | API-03 | Autentikasi Laravel Sanctum (`phone_number` Wajib Pelanggan) & Middleware RBAC                    | API      | @backend-dev  | API-01     |
 | API-04 | Endpoint Katalog Outlet/Menu, Toggle Stok per Outlet (BR-04) & CRUD Menu Admin (BR-05)            | API      | @backend-dev  | API-03     |
 | API-05 | Endpoint Buat Pesanan & Pembatalan Pelanggan (BR-01, BR-03–BR-07)                                 | API      | @backend-dev  | API-04     |
@@ -1048,31 +1119,32 @@ Untuk mencegah konflik ketika pelanggan membatalkan pesanan pada milidetik yang 
 | API-08 | CRUD User Admin (Barista CRUD Penuh, Customer Baca Saja, BR-08)                                   | API      | @backend-dev  | API-03     |
 | API-09 | Riwayat Pesanan Staf (Admin Semua Outlet, Barista Per Outlet) & Detail + Status Log               | API      | @backend-dev  | API-06     |
 | API-10 | Pengaturan Akun: Profil, Foto Profil & Ganti Password                                             | API      | @backend-dev  | API-03     |
-| API-11 | Reset Password via OTP Email & Rate Limiting (BR-09)                                              | API      | @backend-dev  | API-03     |
-| API-12 | Notifikasi WhatsApp Otomatis Saat `SIAP_DIAMBIL` via Fonnte (BR-10)                               | API      | @backend-dev  | API-06     |
-| FE-06  | Master Data Admin: Halaman Outlet, Pengguna (Barista CRUD + Pelanggan Baca Saja) & Kategori       | frontend | @frontend-dev | FE-01      |
-| FE-07  | Halaman Riwayat Pesanan (Filter, Paginasi, Detail + Jejak Status)                                 | frontend | @frontend-dev | FE-02      |
-| FE-08  | Pengaturan Akun & Lupa Password Staf (OTP Email)                                                  | frontend | @frontend-dev | FE-01      |
-| MOB-06 | Pengaturan Akun (Profil, Foto, Password) & Lupa Password Pelanggan (OTP Email)                    | mobile   | @mobile-dev   | MOB-01     |
+| API-11 | Reset Password via OTP Email & Rate Limiting (BR-09)                                              | API      | @backend-dev  | API-03        |
+| API-12 | Push Notification Otomatis via FCM HTTP v1 API (`SIAP_DIAMBIL` & `DIBATALKAN` Staf) & Device Token | API      | @backend-dev  | API-06        |
+| FE-06  | Master Data Admin: Halaman Outlet, Pengguna (Barista CRUD + Pelanggan Baca Saja) & Kategori       | frontend | @frontend-dev | FE-01         |
+| FE-07  | Halaman Riwayat Pesanan (Filter, Paginasi, Detail + Jejak Status)                                 | frontend | @frontend-dev | FE-02         |
+| FE-08  | Pengaturan Akun & Lupa Password Staf (OTP Email)                                                  | frontend | @frontend-dev | FE-01         |
+| MOB-06 | Pengaturan Akun (Profil, Foto, Password) & Lupa Password Pelanggan (OTP Email)                    | mobile   | @mobile-dev   | MOB-01        |
+| MOB-07 | Integrasi Push Notification FCM Mobile (Token Lifecycle, Heads-Up Foreground & Deep-Link Tiket)   | mobile   | @mobile-dev   | MOB-05,API-12 |
 
 ### 5.3 Detail Issue & Kriteria Selesai (Acceptance Criteria)
 
-**1. `[API-01]` Setup Laravel API, Migrasi MySQL 9 Tabel & Seeder**
+**1. `[API-01]` Setup Laravel API, Migrasi MySQL 10 Tabel & Seeder**
 Label: `API` · Assignee: `@teddyirwn` · Dependensi: Tidak ada
 
 Kriteria Selesai:
 
-- [ ] Proyek Laravel API dikonfigurasi pada zona waktu `Asia/Jakarta` dan seluruh **9 tabel** (`outlets`, `users`, `categories`, `menus`, `outlet_menus`, `orders`, `order_items`, `order_status_logs`, `password_reset_otps`) termigrasi sukses di MySQL InnoDB.
-- [ ] Kolom `users.phone_number` (`VARCHAR(20)`), `categories.icon` (`VARCHAR(100)`, `NULLABLE`), `menus.image_url` (`VARCHAR(255)`, `NULLABLE`), `UNIQUE (pickup_date, pickup_code)` pada `orders`, `UNIQUE (outlet_id, menu_id)` pada `outlet_menus`, serta `CHECK (quantity BETWEEN 1 AND 5)` pada `order_items` aktif di skema DB.
+- [ ] Proyek Laravel API dikonfigurasi pada zona waktu `Asia/Jakarta` dan seluruh **10 tabel** (`outlets`, `users`, `categories`, `menus`, `outlet_menus`, `orders`, `order_items`, `order_status_logs`, `password_reset_otps`, `user_device_tokens`) termigrasi sukses di MySQL InnoDB.
+- [ ] Kolom `users.phone_number` (`VARCHAR(20)`), `categories.icon` (`VARCHAR(100)`, `NULLABLE`), `menus.image_url` (`VARCHAR(255)`, `NULLABLE`), `UNIQUE (pickup_date, pickup_code)` pada `orders`, `UNIQUE (outlet_id, menu_id)` pada `outlet_menus`, `UNIQUE (token)` & `INDEX (user_id)` pada `user_device_tokens`, serta `CHECK (quantity BETWEEN 1 AND 5)` pada `order_items` aktif di skema DB.
 - [ ] `php artisan migrate:fresh --seed` mengisi tepat **3 outlet**, **4 kategori** (beserta `icon`), **12 menu** (beserta `image_url`), **36 kombinasi** `outlet_menus` (termasuk `MN-10` habis di `OUT-01` dan `MN-07` habis di `OUT-02`), serta 4 akun uji (`customer1` dengan nomor HP, 2 `barista`, 1 `admin`).
-- [ ] Kolom revisi 1.1 tersedia: `users.profile_photo_path` (`VARCHAR(255)`, `NULLABLE`), `deleted_at` pada `outlets`/`users`/`categories`. Revisi 1.2: `password_reset_otps` memakai `email` sebagai PK dengan kolom `otp_hash`, `attempts`, `expires_at`, `last_sent_at` (tanpa `reset_token_*`); tidak ada tabel `whatsapp_notifications`.
+- [ ] Kolom revisi 1.1 tersedia: `users.profile_photo_path` (`VARCHAR(255)`, `NULLABLE`), `deleted_at` pada `outlets`/`users`/`categories`. Revisi 1.2–1.3: `password_reset_otps` memakai `email` sebagai PK dengan kolom `otp_hash`, `attempts`, `expires_at`, `last_sent_at` (tanpa `reset_token_*`); tabel `user_device_tokens` tersedia (`id`, `user_id` FK cascade, `token` UK, `platform` enum `android|ios`, `last_used_at`, `timestamps`); tidak ada tabel `whatsapp_notifications`.
 
 **2. `[API-02]` Spesifikasi OpenAPI 3.0 & Mock API Paralel (P0)**
 Label: `API` · Assignee: `@teddyirwn` · Dependensi: Tidak ada
 
 Kriteria Selesai:
 
-- [ ] File `openapi.yaml` mencakup seluruh **38 endpoint** v1 lengkap dengan skema envelope sukses/error sesuai Bagian 3.
+- [ ] File `openapi.yaml` mencakup seluruh **40 endpoint** v1 lengkap dengan skema envelope sukses/error sesuai Bagian 3.
 - [ ] Mock API berjalan lokal (mis. Prism / Mockoon / JSON Server) memuat fixture identik 3 outlet, 4 kategori, dan 12 menu.
 - [ ] Mendukung header `X-Mock-Scenario` untuk menyimulasikan error `OUTLET_CLOSED`, `MENU_UNAVAILABLE`, `MAX_QUANTITY_EXCEEDED`, `INVALID_STATUS_TRANSITION`, `ORDER_CANNOT_BE_CANCELLED`, `OTP_INVALID`, dan `TOO_MANY_REQUESTS`.
 
@@ -1263,20 +1335,21 @@ Kriteria Selesai:
 - [ ] `forgot-password` selalu membalas `200` identik (email terdaftar, tidak terdaftar, atau akun nonaktif) dan mengirim email OTP lewat queue (`Mailable` berbahasa Indonesia) hanya untuk akun terdaftar dan aktif.
 - [ ] Validasi format password didahulukan di `reset-password` (gagal format tidak memakan percobaan OTP); email tanpa OTP aktif → `OTP_INVALID` seragam.
 - [ ] `RateLimiter::for` untuk `forgot-password` dan `reset-password` sesuai tabel 3.5; `ThrottleRequestsException` dipetakan ke `429 TOO_MANY_REQUESTS` dengan `Retry-After`.
-- [ ] Reset sukses mengganti password, menghapus record OTP, dan mencabut seluruh token user; scheduler harian membersihkan baris kedaluwarsa.
+- [ ] Reset sukses mengganti password, menghapus record OTP, mencabut seluruh token user, dan menghapus seluruh `user_device_tokens` milik user tersebut; scheduler harian membersihkan baris kedaluwarsa.
 - [ ] Skenario `QA-24` s.d. `QA-27` lulus (email di-fake dengan `Mail::fake()`).
 
-**22. `[API-12]` Notifikasi WhatsApp Otomatis Saat Pesanan `SIAP_DIAMBIL` via Fonnte**
+**22. `[API-12]` Push Notification Otomatis via FCM HTTP v1 API (`SIAP_DIAMBIL` & `DIBATALKAN` Staf) & Manajemen Device Token**
 Label: `API` · Assignee: `@teddyirwn` · Dependensi: `API-06`
 
 Kriteria Selesai:
 
-- [ ] Service `FonnteClient` memakai `Http` facade ke `POST {FONNTE_BASE_URL}/send` dengan header `Authorization: <token>` (tanpa `Bearer`), field `target`, `message`, `countryCode=62`; konfigurasi di `config/services.php` dari `FONNTE_ENABLED`, `FONNTE_TOKEN`, `FONNTE_BASE_URL`.
-- [ ] Job `SendOrderReadyWhatsapp` didispatch `afterCommit()` hanya pada transisi `DIPROSES` → `SIAP_DIAMBIL`; `tries = 3`, backoff 30/120/300 detik, timeout HTTP 15 detik; `retry_after` queue > timeout job.
-- [ ] Idempoten tanpa tabel log: dispatch tepat satu kali per pesanan dijamin state machine (transisi hanya bisa sukses sekali + `lockForUpdate`); retry job hanya pada kegagalan.
-- [ ] Pesan dibangun dari snapshot (BR-05): `pickup_code` (bold), nama outlet, daftar item `- {quantity}× {menu_name_snapshot}`, total `number_format` rupiah; nomor dinormalisasi ke `62…`; tanpa nomor → skip + log, tanpa retry.
-- [ ] Sukses dinilai dari body Fonnte `status: true`; kegagalan akhir masuk `failed_jobs` tanpa memengaruhi respons `PATCH .../status` dan tanpa error ke pelanggan (best-effort).
-- [ ] Skenario `QA-28`, `QA-29`, dan `QA-30` lulus dengan `Http::fake()`; `FONNTE_ENABLED=false` melewati pengiriman.
+- [ ] Endpoint `POST /api/v1/device-tokens` (`token` min 10 max 255, `platform: android|ios`) dan `DELETE /api/v1/device-tokens` (`token`, idempoten) khusus `role: customer` (non-customer → `403 FORBIDDEN`). Upsert berbasis `token` otomatis memindahkan `user_id` jika token berpindah akun di perangkat sama.
+- [ ] Service `FcmClient` memakai FCM HTTP v1 API (`POST {FCM_BASE_URL}/v1/projects/{FCM_PROJECT_ID}/messages:send`) dengan OAuth2 Bearer token Service Account dari `FCM_CREDENTIALS_PATH` yang di-cache ±50 menit; konfigurasi di `config/services.php` dari `FCM_ENABLED`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_PATH`, `FCM_BASE_URL`.
+- [ ] Job `SendOrderStatusPush` didispatch `afterCommit()` **hanya** pada transisi oleh staf `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` (tidak pada pembatalan mandiri pelanggan); `$tries = 3`, backoff `[30, 120, 300]` detik, timeout HTTP 15 detik, timeout job 30 detik (`retry_after` queue > timeout job).
+- [ ] Idempoten tanpa tabel log: dispatch tepat satu kali per event dijamin state machine + `lockForUpdate()`; retry job hanya pada kegagalan transien.
+- [ ] Payload dibangun dari snapshot (BR-05) untuk `SIAP_DIAMBIL` (`ORDER_READY`) maupun `cancel_reason` untuk `DIBATALKAN` (`ORDER_CANCELLED`), lengkap dengan `data.order_id` bertipe string dan `android.priority = HIGH` (`channel_id: kopikita_orders`).
+- [ ] Token invalid/`UNREGISTERED` (HTTP 404) langsung dihapus dari `user_device_tokens` tanpa retry; pelanggan tanpa token dilewati + log info tanpa retry; kegagalan akhir masuk `failed_jobs` tanpa memengaruhi respons `PATCH .../status` (best-effort).
+- [ ] Skenario `QA-28`, `QA-29`, `QA-30`, dan `QA-31` lulus dengan `Http::fake()`; `FCM_ENABLED=false` melewati pengiriman.
 
 **23. `[FE-06]` Master Data Admin: Outlet, Pengguna & Kategori**
 Label: `frontend` · Assignee: `@fella404` · Dependensi: `FE-01`
@@ -1312,10 +1385,21 @@ Label: `mobile` · Assignee: `@kim-sana` · Dependensi: `MOB-01`
 
 Kriteria Selesai:
 
-- [ ] Layar Pengaturan (dari tab Profil): ubah nama/email/nomor HP (helper text "Nomor ini dipakai untuk notifikasi WhatsApp pesanan siap diambil"), foto profil dari kamera/galeri (`image_picker`, maks 2 MB), hapus foto, dan ganti password.
+- [ ] Layar Pengaturan (dari tab Profil): ubah nama/email/nomor HP (helper text "Nomor ini dipakai barista untuk menghubungi Anda jika ada kendala pesanan"), foto profil dari kamera/galeri (`image_picker`, maks 2 MB), hapus foto, dan ganti password.
 - [ ] Setelah ganti password, sesi perangkat ini tetap aktif dan sesi lain berakhir.
 - [ ] Alur Lupa password **2 layar** (email → OTP 6 digit + password baru + konfirmasi) dengan hitung mundur kedaluwarsa 10 menit, tombol kirim ulang aktif setelah 60 detik tanpa mengosongkan field password, dan penanganan `OTP_*` serta `429`.
 - [ ] Seluruh target sentuh minimal `44pt` / `48dp` dan memakai tema `DESIGN.md` Light & Dark.
+
+**27. `[MOB-07]` Integrasi Push Notification FCM Mobile (Token Lifecycle, Heads-Up Foreground & Deep-Link Tiket Pesanan)**
+Label: `mobile` · Assignee: `@kim-sana` · Dependensi: `MOB-05`, `API-12`
+
+Kriteria Selesai:
+
+- [ ] Integrasi `firebase_core`, `firebase_messaging`, dan `flutter_local_notifications` terkonfigurasi untuk Android (target MVP; channel `kopikita_orders` dengan `Importance.max`; setup APNs iOS pasca-MVP).
+- [ ] Meminta izin notifikasi OS setelah login (Android 13+ `POST_NOTIFICATIONS` / iOS) tanpa toggle opt-out terpisah di Pengaturan; bila izin ditolak, polling 5–10 detik (`MOB-05`) tetap berjalan normal sebagai fallback.
+- [ ] Token FCM otomatis dikirim ke `POST /api/v1/device-tokens` saat login, saat app launch dengan sesi aktif, dan pada `onTokenRefresh`; saat logout, memanggil `DELETE /api/v1/device-tokens` secara best-effort sebelum menghapus token Sanctum lokal.
+- [ ] Saat aplikasi di **foreground** (`onMessage`), tampilkan heads-up local notification dan pemicu refresh status pesanan aktif di `OrderController`.
+- [ ] Saat notifikasi **diketuk** (dari foreground, background, maupun terminated via `onMessageOpenedApp` & `getInitialMessage`), langsung menavigasikan pengguna ke `OrderTicketScreen` berdasarkan `data.order_id`.
 
 ### 5.4 Contoh Perintah GitHub CLI (`gh`) untuk Membuat Label & Issues
 
@@ -1327,7 +1411,7 @@ gh label create "mobile" --color "115E3B" --description "Aplikasi Mobile Pelangg
 
 # 2. Contoh pembuatan issue pertama (ganti assignee sesuai username GitHub tim)
 gh issue create \
-  --title "[API-01] Setup Laravel API, Migrasi MySQL 9 Tabel & Seeder" \
+  --title "[API-01] Setup Laravel API, Migrasi MySQL 10 Tabel & Seeder" \
   --label "API" \
   --assignee "username-backend" \
   --body "Lihat detail kriteria selesai pada docs/ANALYSIS.md bagian 5.3 [API-01]."

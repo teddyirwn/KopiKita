@@ -5,10 +5,10 @@
 | Atribut             | Detail                                                                                                                                                                |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nama Produk         | KopiKita Pre-Order System                                                                                                                                             |
-| Versi Dokumen       | 1.2 — MVP + Revisi Alur Reset Password 2 Langkah & Notifikasi WA Siap Diambil                                                                                         |
-| Tanggal             | 23 November 2026 (revisi 1.1: 25 November 2026; revisi 1.2: 26 November 2026)                                                                                         |
-| Target Rilis        | Fase 1 (MVP) — Operasional 3 Outlet Perkantoran                                                                                                                       |
-| Tech Stack          | Laravel API (Backend), React (Web Barista/Admin), Flutter (Mobile Pelanggan), MySQL (Database), SMTP Email (OTP reset password), Fonnte WhatsApp Gateway (notifikasi) |
+| Versi Dokumen       | 1.3 — MVP + Penggantian Fonnte WhatsApp dengan Mobile Push Notification (FCM)                                                                                                   |
+| Tanggal             | 23 November 2026 (revisi 1.1: 25 November 2026; revisi 1.2: 26 November 2026; revisi 1.3: 27 November 2026)                                                                     |
+| Target Rilis        | Fase 1 (MVP) — Operasional 3 Outlet Perkantoran                                                                                                                                 |
+| Tech Stack          | Laravel API (Backend), React (Web Barista/Admin), Flutter (Mobile Pelanggan), MySQL (Database), SMTP Email (OTP reset password), Firebase Cloud Messaging / FCM HTTP v1 API (push notification mobile) |
 | Bahasa & Zona Waktu | Bahasa Indonesia · `Asia/Jakarta` (WIB / UTC+7)                                                                                                                       |
 
 ### 1.0 Catatan Revisi 1.1 (25 November 2026)
@@ -30,6 +30,15 @@
 | Notifikasi WhatsApp (BR-10) | Pemicu pindah ke **`DIPROSES → SIAP_DIAMBIL`**. Tabel `whatsapp_notifications` dihapus; idempotensi dijamin dispatch tunggal oleh state machine; kegagalan best-effort (retry job + `failed_jobs`, tanpa error ke pelanggan). Template pesan baru memuat daftar item snapshot.                                                       |
 | Dampak                      | Total endpoint **38**; total tabel aplikasi **9**; QA-25 s.d. QA-30, FR-M09/FR-M10/FR-W11, helper text nomor HP, dan matriks risiko disesuaikan.                                                                                                                                                                                     |
 
+### 1.0c Catatan Revisi 1.3 (27 November 2026)
+
+| Area                         | Perubahan                                                                                                                                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pembatalan Fonnte WhatsApp   | Integrasi Fonnte WhatsApp Gateway dibatalkan sepenuhnya. Nomor HP pelanggan tetap wajib untuk kontak darurat/pembatalan oleh barista (BR-04) dengan helper text baru.                                                                                                          |
+| Push Notification Mobile (BR-10) | Diganti menjadi **Mobile Push Notification via FCM HTTP v1 API** (target MVP Android terlebih dahulu; `platform` mendukung `android\|ios`, sertifikat APNs iOS pasca-MVP). Pemicu: transisi **`DIPROSES → SIAP_DIAMBIL`** dan **`MENUNGGU → DIBATALKAN` oleh barista/admin**. |
+| Device Token & UX Mobile     | Tambah tabel `user_device_tokens` (multi-device, auto-reassign, auto-prune `UNREGISTERED`) dan 2 endpoint (`POST /device-tokens`, `DELETE /device-tokens`). Mobile menampilkan heads-up foreground + auto-refresh, deep-link ke tiket pesanan, serta fallback polling 5–10 detik. |
+| Dampak                       | Total endpoint **40**; total tabel aplikasi **10**; QA-28 s.d. QA-31, FR-M08/FR-M10, BR-09/BR-10, Out-of-Scope, matriks risiko, dan issue baru `MOB-07` ditambahkan.                                                                                                        |
+
 ### 1.1 Latar Belakang & Pernyataan Masalah
 
 KopiKita mengoperasikan 3 outlet kopi di gedung perkantoran. Pada jam sibuk pagi (08.00 WIB, saat karyawan tiba dan mulai bekerja) dan jam istirahat siang (12.00 WIB), antrean pemesanan langsung di kasir mengular hingga 20 menit. Kondisi ini mengakibatkan:
@@ -42,7 +51,7 @@ KopiKita mengoperasikan 3 outlet kopi di gedung perkantoran. Pada jam sibuk pagi
 
 Membangun sistem **Pre-Order Terintegrasi** dengan dua antarmuka utama yang terhubung ke satu backend terpusat:
 
-1. **Aplikasi Mobile Pelanggan (Flutter):** Karyawan dapat memilih outlet, melihat ketersediaan menu secara langsung, membuat pesanan pre-order sebelum tiba di outlet, memantau status pesanan dari meja kerja, membatalkan pesanan selama belum diproses, dan mengambil pesanan dengan cepat menggunakan kode pengambilan 6 karakter. Pelanggan juga menerima notifikasi WhatsApp otomatis saat pesanan **siap diambil**, dapat mengatur profil, dan mereset password lewat OTP email.
+1. **Aplikasi Mobile Pelanggan (Flutter):** Karyawan dapat memilih outlet, melihat ketersediaan menu secara langsung, membuat pesanan pre-order sebelum tiba di outlet, memantau status pesanan dari meja kerja, membatalkan pesanan selama belum diproses, dan mengambil pesanan dengan cepat menggunakan kode pengambilan 6 karakter. Pelanggan juga menerima push notification otomatis di aplikasi mobile saat pesanan **siap diambil** atau **dibatalkan oleh barista**, dapat mengatur profil, dan mereset password lewat OTP email.
 2. **Dashboard Web Barista/Admin (React):** Barista dapat memantau antrean pesanan masuk per outlet secara tertib, memajukan status pesanan langkah demi langkah tanpa kesalahan alur, serta menandai menu habis secara instan. Admin dapat mengelola katalog menu & kategori, outlet, akun barista, memantau akun pelanggan (baca saja), serta melihat riwayat pesanan di seluruh outlet.
 3. **Backend API & Database (Laravel + MySQL) + Mock API:** Seluruh aturan bisnis (BR-01 s.d. BR-10) ditegakkan secara ketat di sisi server (_server-authoritative_), didukung Mock API berbasis kontrak agar tim mobile dan web dapat bekerja paralel sejak hari pertama.
 
@@ -70,7 +79,7 @@ Membangun sistem **Pre-Order Terintegrasi** dengan dua antarmuka utama yang terh
 - Pemantauan status pesanan (`MENUNGGU`, `DIPROSES`, `SIAP_DIAMBIL`, `SELESAI`, `DIBATALKAN`) serta riwayat pesanan.
 - Pembatalan pesanan oleh pelanggan khusus saat status masih `MENUNGGU`.
 - Pengaturan akun: ubah nama, email, nomor HP, foto profil, dan ganti password.
-- Notifikasi WhatsApp otomatis saat pesanan `SIAP_DIAMBIL` (diterima di nomor HP profil).
+- Push notification otomatis via FCM (target MVP Android; heads-up notification + auto-refresh saat foreground, deep-link ke detail/tiket pesanan saat notifikasi diketuk, pendaftaran/penghapusan device token otomatis saat login/logout).
 
 **Aplikasi Web Barista & Admin (React):**
 
@@ -84,8 +93,8 @@ Membangun sistem **Pre-Order Terintegrasi** dengan dua antarmuka utama yang terh
 
 **Backend REST API (Laravel) & MySQL:**
 
-- Seluruh endpoint API v1 (**38 endpoint**), penegakan aturan bisnis BR-01 s.d. BR-10, transaksi ACID, logging perubahan status, serta Laravel Seeder (3 outlet, 4 kategori, 12 menu).
-- Integrasi email OTP (SMTP) dan Fonnte WhatsApp Gateway lewat queue worker, serta rate limiting berlapis pada endpoint sensitif.
+- Seluruh endpoint API v1 (**40 endpoint**), penegakan aturan bisnis BR-01 s.d. BR-10, transaksi ACID, logging perubahan status, manajemen device token FCM, serta Laravel Seeder (3 outlet, 4 kategori, 12 menu).
+- Integrasi email OTP (SMTP) dan Firebase Cloud Messaging (**FCM HTTP v1 API**) lewat queue worker, serta rate limiting berlapis pada endpoint sensitif.
 
 **Mock API & Kontrak OpenAPI 3.0:**
 
@@ -94,13 +103,13 @@ Membangun sistem **Pre-Order Terintegrasi** dengan dua antarmuka utama yang terh
 ### 2.2 Di Luar Ruang Lingkup (Out-of-Scope — Fase Berikutnya)
 
 - **Integrasi Payment Gateway Online (QRIS / Virtual Account / E-Wallet):** Untuk menjaga kecepatan rilis MVP, pembayaran dilakukan langsung di outlet saat pengambilan pesanan (_pay at counter_). Modul pembayaran digital disiapkan pada Fase 2 (lihat Bagian 12 untuk konfirmasi stakeholder).
-- **Push Notification (FCM) & WebSocket Full Real-Time:** Pada MVP, pembaruan status menggunakan polling berkala (5–10 detik) dan pull-to-refresh. Pengecualian: notifikasi WhatsApp khusus pesanan `SIAP_DIAMBIL` (BR-10) masuk lingkup MVP.
+- **WebSocket Full Real-Time & Setup Sertifikat APNs iOS:** Pada MVP, pembaruan antrean Web Barista menggunakan polling 5 detik, sedangkan aplikasi mobile memakai **FCM Push Notification (Android)** ditambah fallback polling berkala (5–10 detik) dan pull-to-refresh. Setup sertifikat APNs iOS penuh dan WebSocket real-time masuk lingkup pasca-MVP (field API `platform` sudah mendukung `android|ios`).
 - **Program Loyalitas, Poin, & Kode Promo/Diskon.**
 - **Kustomisasi Toping/Gula/Es Kompleks (Modifier Matrix):** Catatan sederhana per pesanan diperbolehkan sebagai teks bebas opsional, namun tanpa harga tambahan per add-on.
 - **Estimasi Waktu Tunggu Berbasis AI/ML & Penjadwalan Jam Ambil Masa Depan (Scheduled Pickup):** Pre-order MVP diproses segera dalam jam operasional berjalan (07.00–17.00 WIB).
 - **Integrasi Printer Struk Termal / Mesin POS Eksternal & Manajemen Inventori Bahan Baku.**
 - **Verifikasi email saat mengganti email, login/registrasi berbasis OTP, dan pengelolaan akun `admin` lain lewat UI** (akun admin dibuat via seeder).
-- Notifikasi WhatsApp untuk status selain `SIAP_DIAMBIL`, broadcast/promosi, template pesan yang dapat diedit Admin, dan halaman log WhatsApp di dashboard (kegagalan pengiriman hanya tercatat di `failed_jobs` bawaan Laravel).
+- Push notification untuk status `DIPROSES`, `SELESAI`, atau pembatalan mandiri oleh pelanggan; notifikasi promosi/broadcast; toggle preferensi opt-in/opt-out terpisah di dalam aplikasi (kontrol izin mengikuti pengaturan OS); serta halaman log pengiriman notifikasi di dashboard (kegagalan pengiriman hanya tercatat di `failed_jobs` bawaan Laravel).
 
 ## 3. Pengguna, Persona & Matriks Hak Akses (RBAC)
 
@@ -137,7 +146,7 @@ Membangun sistem **Pre-Order Terintegrasi** dengan dua antarmuka utama yang terh
 | Melihat riwayat pesanan                                                | Ya (milik sendiri)     | Ya (hanya outlet sendiri) | Ya (semua outlet)           |
 | Mengubah profil (nama, foto, email, nomor HP) & ganti password sendiri | Ya                     | Ya                        | Ya                          |
 | Reset password via OTP email                                           | Ya                     | Ya                        | Ya                          |
-| Menerima notifikasi WhatsApp saat pesanan `SIAP_DIAMBIL`               | Ya (otomatis)          | Tidak                     | Tidak                       |
+| Mendaftarkan device token & menerima push notification (`SIAP_DIAMBIL` / `DIBATALKAN` oleh staf) | Ya (otomatis)        | Tidak                     | Tidak                       |
 
 ## 4. Aturan Bisnis (Business Rules) & Penegakan Teknis
 
@@ -239,32 +248,35 @@ stateDiagram-v2
 - **Anti-enumerasi akun:** `forgot-password` selalu menjawab `200` dengan pesan yang sama, baik email terdaftar, tidak terdaftar, maupun akun nonaktif. Email OTP hanya dikirim untuk akun terdaftar dan aktif. Klien selalu menampilkan toast yang sama dan berpindah ke layar reset, apa pun emailnya.
 - **Urutan validasi `reset-password`:** validasi format password didahulukan (gagal format tidak memakan percobaan OTP); email tanpa OTP aktif → `OTP_INVALID` (seragam, termasuk email tidak terdaftar); lalu cek kedaluwarsa (`OTP_EXPIRED`) dan kecocokan OTP (`OTP_INVALID`; salah ke-5 → `OTP_ATTEMPTS_EXCEEDED`).
 - **Rate limit:** `forgot-password` 5/menit per IP dan 1/60 detik + 5/jam per email; `reset-password` 5/menit per IP+email. Pelanggaran → `429 TOO_MANY_REQUESTS` + header `Retry-After`. Kunci limiter berbasis email berlaku tanpa memeriksa keberadaan akun.
-- **Dampak sukses:** password diganti, record OTP dihapus, semua token user dicabut; klien kembali ke halaman login.
+- **Dampak sukses:** password diganti, record OTP dihapus, semua token Sanctum user dicabut, dan seluruh `user_device_tokens` milik user tersebut dihapus; klien kembali ke halaman login.
 - Ganti password saat login (`PUT /profile/password`) wajib `current_password`, password baru berbeda dari yang lama, dan mencabut token lain selain token aktif.
 
-### BR-10 — Notifikasi WhatsApp Otomatis Saat Pesanan Siap Diambil (Fonnte)
+### BR-10 — Push Notification Otomatis Mobile (FCM HTTP v1 API)
 
-- **Pemicu:** hanya transisi `DIPROSES` → `SIAP_DIAMBIL`. Status lain tidak memicu pesan.
-- **Non-blocking:** pengiriman memakai queue job yang didispatch setelah transaksi commit (`afterCommit`). Kegagalan Fonnte tidak menggagalkan perubahan status maupun respons API.
-- **Idempoten:** transisi `DIPROSES → SIAP_DIAMBIL` hanya dapat sukses sekali seumur hidup pesanan (state machine BR-02 + `SELECT ... FOR UPDATE`), sehingga job ter-dispatch tepat satu kali per pesanan. Retry job hanya terjadi pada kegagalan. Jendela duplikat sempit (worker crash di antara kirim sukses dan penyelesaian job) diterima sebagai risiko best-effort; `retry_after` queue wajib lebih besar dari timeout job.
-- **Best-effort:** tidak ada tabel/kolom log pengiriman dan tidak ada pesan error ke pelanggan. Pelanggan tetap dapat memantau status melalui aplikasi (polling). Kegagalan akhir tercatat otomatis di `failed_jobs` (queue driver `database`, payload memuat `order_id`).
-- **Retry:** 3 percobaan (backoff 30 detik, 2 menit, 5 menit). Keberhasilan ditentukan dari body respons Fonnte `status: true`, bukan hanya HTTP 200.
-- **Target:** `users.phone_number` pelanggan dinormalisasi ke format `62…`. Pelanggan tanpa nomor dilewati (dicatat di log aplikasi, tanpa retry).
-- **Template pesan** (item dibaca dari snapshot BR-05; total diformat dengan pemisah ribuan):
-
-  ```text
-  Pesanan *{pickup_code}* di {outlet_name} sudah siap diambil.
-  {list_menu}
-  Total Rp {total_amount} (bayar di kasir).
-  ```
-
-  `{list_menu}` = satu baris per item: `- {quantity}× {menu_name_snapshot}`.
+- **Pemicu:** hanya dua transisi status oleh staf (`barista`/`admin`):
+  1. `DIPROSES` → `SIAP_DIAMBIL`
+  2. `MENUNGGU` → `DIBATALKAN` (khusus pembatalan oleh barista/admin; pembatalan mandiri pelanggan via `POST /orders/{id}/cancel` **tidak** memicu push notification).
+  Transisi status lain (`MENUNGGU` → `DIPROSES`, `SIAP_DIAMBIL` → `SELESAI`) tidak mengirim push notification.
+- **Non-blocking:** pengiriman memakai queue job (`SendOrderStatusPush`) yang didispatch setelah transaksi commit (`afterCommit`). Kegagalan FCM tidak menggagalkan perubahan status maupun respons API.
+- **Idempoten:** transisi `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` saling eksklusif dan masing-masing hanya dapat sukses sekali seumur hidup pesanan (state machine BR-02 + `SELECT ... FOR UPDATE`), sehingga job ter-dispatch tepat satu kali per event pada pesanan yang sama. Retry job hanya terjadi pada kegagalan transien. Jendela duplikat sempit (worker crash di antara kirim sukses dan penyelesaian job) diterima sebagai risiko best-effort; `retry_after` queue wajib lebih besar dari timeout job.
+- **Best-effort & auto-prune token:** tidak ada tabel/kolom log pengiriman dan tidak ada pesan error ke pelanggan. Pelanggan tetap memiliki fallback polling 5–10 detik di aplikasi. Kegagalan akhir setelah retry habis tercatat otomatis di `failed_jobs` (queue driver `database`, payload memuat `order_id`). Jika FCM mengembalikan error `UNREGISTERED` (HTTP 404) atau token invalid, baris token terkait di `user_device_tokens` langsung dihapus tanpa retry. Jika pelanggan belum memiliki token perangkat aktif, job dilewati dan dicatat di log aplikasi tanpa retry.
+- **Retry:** 3 percobaan (backoff 30 detik, 2 menit, 5 menit), timeout HTTP 15 detik, timeout job 30 detik.
+- **Target & Keamanan Multi-Device (`user_device_tokens`):** satu akun `customer` dapat mendaftarkan lebih dari satu perangkat (`1:N` via `POST /device-tokens`, platform `android` atau `ios`). Upsert berbasis `token`: apabila token yang sama sudah terdaftar atas `user_id` lain (mis. ganti akun di perangkat yang sama), kepemilikan `user_id` otomatis dipindahkan ke akun aktif agar notifikasi tidak bocor. Saat logout (`DELETE /device-tokens`) atau reset password sukses (`BR-09`), token perangkat terkait dihapus.
+- **Payload Notifikasi & Data FCM** (item dibaca dari snapshot BR-05; total diformat pemisah ribuan; `android.priority = HIGH` dengan `channel_id = kopikita_orders`):
+  - **`SIAP_DIAMBIL`:**
+    - `notification.title`: `Pesanan {pickup_code} Siap Diambil!`
+    - `notification.body`: `{outlet_name} · {ringkasan_item} · Total Rp {total_amount} (bayar di kasir)`
+    - `data`: `{ "type": "ORDER_READY", "order_id": "{id}", "pickup_code": "{pickup_code}", "status": "SIAP_DIAMBIL", "outlet_name": "{outlet_name}" }`
+  - **`DIBATALKAN` (oleh staf):**
+    - `notification.title`: `Pesanan {pickup_code} Dibatalkan`
+    - `notification.body`: `{outlet_name}: {cancel_reason}`
+    - `data`: `{ "type": "ORDER_CANCELLED", "order_id": "{id}", "pickup_code": "{pickup_code}", "status": "DIBATALKAN", "outlet_name": "{outlet_name}", "cancel_reason": "{cancel_reason}" }`
 
 ### Prasyarat & Batas Checkout Tambahan (Ditegakkan Server)
 
 Selain BR-01 s.d. BR-10, `POST /api/v1/orders` menolak permintaan yang tidak memenuhi dua prasyarat berikut:
 
-- **Nomor HP wajib (`422 PHONE_NUMBER_REQUIRED`):** akun pelanggan tanpa `users.phone_number` tidak boleh membuat pesanan, karena nomor tersebut dipakai untuk notifikasi WhatsApp `SIAP_DIAMBIL` (BR-10) dan kontak pembatalan oleh barista (BR-04). Registrasi (`FR-M01`) dan `PUT /profile` (`FR-M08`) sudah mewajibkan nomor HP, sehingga kondisi ini hanya terpicu oleh data lama/manual.
+- **Nomor HP wajib (`422 PHONE_NUMBER_REQUIRED`):** akun pelanggan tanpa `users.phone_number` tidak boleh membuat pesanan, karena nomor tersebut dipakai barista untuk menghubungi pelanggan secara langsung jika terjadi kendala stok atau pembatalan pesanan (BR-04). Registrasi (`FR-M01`) dan `PUT /profile` (`FR-M08`) sudah mewajibkan nomor HP, sehingga kondisi ini hanya terpicu oleh data lama/manual.
 - **Maksimal 3 pesanan aktif (`422 ACTIVE_ORDER_LIMIT_REACHED`):** pelanggan yang sudah memiliki 3 pesanan berstatus `MENUNGGU`, `DIPROSES`, atau `SIAP_DIAMBIL` harus menyelesaikan atau membatalkannya sebelum membuat pesanan baru. Pemeriksaan dilakukan di dalam transaksi yang sama dengan pembuatan pesanan.
 
 ## 5. Alur Pengguna & Kebutuhan Fungsional
@@ -278,7 +290,7 @@ sequenceDiagram
     participant API as Laravel API
     participant DB as MySQL
     actor B as Barista (React Web)
-    participant WA as Fonnte (WhatsApp)
+    participant FCM as FCM (Push Notification)
     P->>API: GET /api/v1/outlets/1/menus
     API->>DB: Query menu dan ketersediaan outlet
     DB-->>API: Daftar 12 menu per 4 kategori
@@ -299,9 +311,9 @@ sequenceDiagram
     B->>API: PATCH /api/v1/admin/outlets/1/orders/{id}/status (SIAP_DIAMBIL)
     API->>DB: SELECT FOR UPDATE + update SIAP_DIAMBIL
     API-->>B: 200 OK
-    API--)WA: Job antrean (setelah commit): kirim pesan pesanan siap diambil
-    WA--)P: Pesan WhatsApp ke nomor HP pelanggan
-    P->>API: GET /api/v1/orders/{id} (polling 5-10 detik)
+    API--)FCM: Job antrean (afterCommit): kirim push pesanan siap diambil (juga bila DIBATALKAN oleh staf)
+    FCM--)P: Push notification ke perangkat pelanggan (tap deep-link ke tiket pesanan)
+    P->>API: GET /api/v1/orders/{id} (auto-refresh / fallback polling 5-10 detik)
     API-->>P: Status SIAP_DIAMBIL
     Note over P,B: Pelanggan datang ke outlet dan sebutkan kode 6 karakter
     B->>API: PATCH /api/v1/admin/outlets/1/orders/{id}/status (SELESAI)
@@ -384,7 +396,7 @@ Deskripsi: Layar Pengaturan (dari tab Profil) bagi pelanggan untuk mengelola dat
 
 Kriteria Penerimaan:
 
-- Pelanggan dapat mengubah nama, email, dan nomor HP. `phone_number` tetap wajib berformat nomor HP Indonesia; email harus unik. Helper text di kolom nomor HP: "Nomor ini dipakai untuk notifikasi WhatsApp pesanan siap diambil".
+- Pelanggan dapat mengubah nama, email, dan nomor HP. `phone_number` tetap wajib berformat nomor HP Indonesia; email harus unik. Helper text di kolom nomor HP: "Nomor ini dipakai barista untuk menghubungi Anda jika ada kendala pesanan".
 - Foto profil: pilih dari kamera atau galeri (JPG/PNG/WebP, maks 2 MB), tampilkan pratinjau sebelum unggah, dan sediakan aksi Hapus foto. Bila belum ada foto, tampil avatar inisial nama.
 - Ganti password: input password lama, password baru (min 8 karakter), dan konfirmasi. Salah password lama menampilkan error pada kolom tersebut (`CURRENT_PASSWORD_INVALID`).
 - Setelah ganti password, sesi di perangkat lain berakhir; sesi perangkat ini tetap aktif.
@@ -402,15 +414,18 @@ Kriteria Penerimaan:
 - Pada `429 TOO_MANY_REQUESTS`, tombol dinonaktifkan dengan hitung mundur dari `retry_after_seconds`.
 - Setelah sukses, pelanggan diarahkan ke layar Login dengan pesan sukses.
 
-#### `FR-M10` Notifikasi WhatsApp Pesanan Siap Diambil
+#### `FR-M10` Push Notification Status Pesanan (Mobile)
 
-Deskripsi: Saat barista menandai pesanan `SIAP_DIAMBIL`, pelanggan menerima WhatsApp otomatis dari sistem (BR-10). Aplikasi mobile tidak memicu pengiriman ini.
+Deskripsi: Saat barista menandai pesanan `SIAP_DIAMBIL` atau membatalkan pesanan `DIBATALKAN`, pelanggan menerima push notification otomatis via FCM di perangkatnya (BR-10). Target MVP adalah Android terlebih dahulu; mekanisme izin mengikuti pengaturan OS tanpa toggle terpisah di aplikasi.
 
 Kriteria Penerimaan:
 
-- Pesan memuat kode pengambilan, nama outlet, daftar item (snapshot), dan total harga, dikirim ke nomor HP di profil.
-- Pelanggan menerima paling banyak satu pesan per pesanan (dispatch tunggal dijamin state machine).
-- Jika pengiriman gagal, status pesanan di aplikasi tetap `SIAP_DIAMBIL` dan tidak ada pesan error ke pelanggan; pelanggan tetap dapat memantau status lewat aplikasi.
+- Aplikasi meminta izin notifikasi OS setelah pelanggan login (Android 13+ `POST_NOTIFICATIONS` / iOS); jika izin ditolak, aplikasi tetap berfungsi normal dengan fallback polling 5–10 detik (`FR-M06`).
+- Aplikasi mendaftarkan FCM token ke backend (`POST /api/v1/device-tokens`) saat login, saat app dibuka kembali dengan sesi aktif, dan saat `onTokenRefresh`, serta menghapusnya (`DELETE /api/v1/device-tokens`) secara best-effort saat logout sebelum menghapus sesi lokal.
+- Notifikasi memuat `pickup_code`, nama outlet, ringkasan item/total (saat `SIAP_DIAMBIL`) atau `cancel_reason` (saat `DIBATALKAN` oleh staf), serta payload `data.order_id`.
+- Saat aplikasi di **foreground**, notifikasi tetap tampil sebagai heads-up banner (`flutter_local_notifications`, channel `kopikita_orders`) dan memicu refresh status pesanan aktif.
+- Mengetuk notifikasi (baik dari foreground, background, maupun terminated) mengarahkan pengguna langsung ke layar Detail/Tiket Pesanan (`order_id` terkait).
+- Jika pengiriman gagal di sisi backend atau perangkat offline, status pesanan di aplikasi tetap akurat saat disegarkan dan tidak ada pesan error yang mengganggu pelanggan.
 
 ### 5.3 Modul B — Aplikasi Web Barista & Admin (React)
 
@@ -537,9 +552,9 @@ Kriteria Penerimaan:
 - **Backend (Laravel API):** Menerapkan pola Controller → FormRequest Validation → Service Layer (Business Rules) → Repository/Eloquent Model. Menggunakan Laravel Sanctum untuk autentikasi token dan Policy/Middleware untuk pembatasan peran (`customer`, `barista`, `admin`) serta isolasi outlet barista.
 - **Database (MySQL 8.0+):** Menggunakan engine `InnoDB` untuk jaminan transaksi ACID dan `SELECT ... FOR UPDATE`. Seluruh nominal uang disimpan dalam `INT UNSIGNED` (satuan Rupiah penuh tanpa desimal) guna menghindari galat pembulatan floating-point.
 - **Layanan Pendukung:**
-  - Queue worker (driver `database`) untuk email OTP dan job WhatsApp agar respons API tidak menunggu layanan eksternal.
+  - Queue worker (driver `database`) untuk email OTP dan job push notification agar respons API tidak menunggu layanan eksternal.
   - SMTP untuk email OTP (di lokal/test gunakan `MAIL_MAILER=log`).
-  - Fonnte WhatsApp Gateway (`POST https://api.fonnte.com/send`, header `Authorization: <token>` tanpa awalan `Bearer`); konfigurasi `FONNTE_ENABLED`, `FONNTE_TOKEN`, `FONNTE_BASE_URL`.
+  - Firebase Cloud Messaging (**FCM HTTP v1 API**, `POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send` dengan OAuth2 Bearer token Service Account); konfigurasi `FCM_ENABLED`, `FCM_PROJECT_ID`, `FCM_CREDENTIALS_PATH`, `FCM_BASE_URL`.
   - Disk `public` (`php artisan storage:link`) untuk foto profil dan gambar menu.
 
 ### 6.2 Diagram Hubungan Entitas (ERD)
@@ -554,6 +569,7 @@ erDiagram
     MENUS ||--o{ ORDER_ITEMS : "direferensikan oleh"
     USERS ||--o{ ORDERS : "membuat"
     USERS ||--o{ ORDER_STATUS_LOGS : "mengubah status"
+    USERS ||--o{ USER_DEVICE_TOKENS : "mendaftarkan"
     ORDERS ||--|{ ORDER_ITEMS : "terdiri dari"
     ORDERS ||--o{ ORDER_STATUS_LOGS : "mencatat riwayat"
     OUTLETS {
@@ -639,6 +655,15 @@ erDiagram
         timestamp expires_at
         timestamp last_sent_at
     }
+    USER_DEVICE_TOKENS {
+        bigint id PK
+        bigint user_id FK
+        varchar token UK
+        enum platform
+        timestamp last_used_at
+        timestamp created_at
+        timestamp updated_at
+    }
 ```
 
 ### 6.3 Spesifikasi Tabel, Constraint & Index Kunci
@@ -654,6 +679,7 @@ erDiagram
 | order_items         | `id`, `order_id` (FK), `menu_id` (FK), `menu_name_snapshot` (`VARCHAR(120)`), `unit_price_snapshot` (`INT UNSIGNED`), `quantity` (`TINYINT UNSIGNED`), `subtotal` (`INT UNSIGNED`), `CHECK (quantity BETWEEN 1 AND 5)`                                                                                                                                           | INDEX (`order_id`)                                                                                                                                | Menyimpan snapshot harga imutabel (BR-05) serta membatasi maksimal 5 porsi per menu di level skema DB (BR-03).                                                                                                                              |
 | order_status_logs   | `id`, `order_id` (FK), `from_status` (`NULLABLE`), `to_status`, `changed_by_user_id` (FK), `changed_at`                                                                                                                                                                                                                                                          | INDEX (`order_id`, `changed_at`)                                                                                                                  | Audit trail lengkap setiap perubahan status dan dasar perhitungan KPI waktu respon barista.                                                                                                                                                 |
 | password_reset_otps | `email` (PK, `VARCHAR(150)`), `otp_hash`, `attempts` (`TINYINT UNSIGNED DEFAULT 0`), `expires_at`, `last_sent_at` (`NULLABLE`)                                                                                                                                                                                                                                   | PRIMARY KEY (`email`)                                                                                                                             | Satu OTP aktif per email; permintaan baru meng-upsert baris (OTP lama hangus). OTP ter-hash, berlaku 10 menit, maks 5 percobaan (BR-09). Tanpa FK ke `users`; record dihapus setelah reset sukses; baris kedaluwarsa dibersihkan terjadwal. |
+| user_device_tokens  | `id`, `user_id` (FK → `users.id` ON DELETE CASCADE), `token` (`VARCHAR(255)`), `platform` (`ENUM('android','ios')`), `last_used_at` (`TIMESTAMP`), `created_at`, `updated_at`                                                                                                                                                                                 | UNIQUE `uq_user_device_tokens_token` (`token`), INDEX (`user_id`)                                                                                 | Menyimpan FCM device token pelanggan (multi-device `1:N`). Token unik global sehingga ganti akun di perangkat sama otomatis memindahkan `user_id` pemilik token; token `UNREGISTERED` otomatis dihapus (BR-10).                            |
 
 ## 7. Spesifikasi Seed Data (3 Outlet, 4 Kategori, 12 Menu)
 
@@ -701,7 +727,7 @@ Data berikut wajib menjadi sumber tunggal (_single fixture_) baik untuk Laravel 
   - `barista.sudirman@kopikita.test` / `password` (`role: barista`, `outlet_id: 1`)
   - `barista.kuningan@kopikita.test` / `password` (`role: barista`, `outlet_id: 2`)
   - `admin@kopikita.test` / `password` (`role: admin`, `outlet_id: null`)
-- **Konfigurasi Layanan Eksternal (lokal/test):** `FONNTE_ENABLED=false` (atau `Http::fake()` pada test) dan `MAIL_MAILER=log` agar OTP terbaca di log tanpa mengirim pesan sungguhan.
+- **Konfigurasi Layanan Eksternal (lokal/test):** `FCM_ENABLED=false` (atau `Http::fake()` pada test) dan `MAIL_MAILER=log` agar OTP terbaca di log tanpa mengirim push notification atau email sungguhan.
 
 ## 8. Kontrak API (Laravel REST API) & Strategi Mock API
 
@@ -740,7 +766,7 @@ Data berikut wajib menjadi sumber tunggal (_single fixture_) baik untuk Laravel 
 - **Paginasi:** Endpoint daftar berpaginasi menerima `?page=` dan `?per_page=` (default 15, maks 100) dan menambahkan `meta.pagination` (`current_page`, `per_page`, `total`, `last_page`).
 - **Rate limit:** Pelanggaran mengembalikan `429` dengan `error.code = TOO_MANY_REQUESTS`, `details.retry_after_seconds`, dan header `Retry-After`.
 
-### 8.2 Daftar Endpoint MVP (38 Endpoint)
+### 8.2 Daftar Endpoint MVP (40 Endpoint)
 
 | Grup              | Method & Endpoint                                                    | Peran                | Deskripsi & Aturan Bisnis Terkait                                                                                                                                                                                                      |
 | ----------------- | -------------------------------------------------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -780,8 +806,10 @@ Data berikut wajib menjadi sumber tunggal (_single fixture_) baik untuk Laravel 
 | User (Web)        | `PUT /api/v1/admin/users/{userId}`                                   | admin                | Ubah barista; customer → `403 USER_NOT_MANAGEABLE`.                                                                                                                                                                                    |
 | User (Web)        | `DELETE /api/v1/admin/users/{userId}`                                | admin                | Soft delete barista + cabut token; customer → `403 USER_NOT_MANAGEABLE`.                                                                                                                                                               |
 | Kategori (Web)    | `POST /api/v1/admin/categories`                                      | admin                | Tambah kategori (`name`, `slug`, `icon`, `sort_order`).                                                                                                                                                                                |
-| Kategori (Web)    | `PUT /api/v1/admin/categories/{categoryId}`                          | admin                | Ubah kategori.                                                                                                                                                                                                                         |
-| Kategori (Web)    | `DELETE /api/v1/admin/categories/{categoryId}`                       | admin                | Soft delete; ditolak `CATEGORY_IN_USE` bila masih dipakai menu.                                                                                                                                                                        |
+| Kategori (Web)      | `PUT /api/v1/admin/categories/{categoryId}`                          | admin                | Ubah kategori.                                                                                                                                                                                                                         |
+| Kategori (Web)      | `DELETE /api/v1/admin/categories/{categoryId}`                       | admin                | Soft delete; ditolak `CATEGORY_IN_USE` bila masih dipakai menu.                                                                                                                                                                        |
+| Notifikasi (Mobile) | `POST /api/v1/device-tokens`                                         | customer             | Mendaftarkan atau memperbarui (`upsert`) FCM device token (`token`, `platform: android\|ios`); otomatis memindahkan kepemilikan bila token sebelumnya milik akun lain di perangkat sama (BR-10).                                     |
+| Notifikasi (Mobile) | `DELETE /api/v1/device-tokens`                                       | customer             | Menghapus FCM device token milik akun login saat logout (`token`); bersifat idempoten (BR-10).                                                                                                                                         |
 
 ### 8.3 Contoh Payload Buat Pesanan (`POST /api/v1/orders`)
 
@@ -891,7 +919,7 @@ Agar tim Flutter dan React dapat langsung membangun UI, state management, dan al
 
 - **Server-Authoritative Time:** Server aplikasi & database wajib tersinkronisasi NTP dan dikunci pada zona waktu `Asia/Jakarta` agar penentuan jam buka `07.00–17.00` dan `pickup_date` selalu akurat.
 - **Atomisitas Transaksi:** Pembuatan pesanan (`orders` + `order_items` + `order_status_logs`) serta perubahan status wajib berjalan di dalam `DB::transaction()` MySQL.
-- **Isolasi Layanan Eksternal:** Email OTP dan WhatsApp Fonnte berjalan asinkron lewat queue (retry + backoff); kegagalan Fonnte atau SMTP tidak boleh menggagalkan transaksi pesanan maupun perubahan status (BR-10).
+- **Isolasi Layanan Eksternal:** Email OTP dan FCM Push Notification berjalan asinkron lewat queue (retry + backoff); kegagalan FCM atau SMTP tidak boleh menggagalkan transaksi pesanan maupun perubahan status (BR-10).
 
 ### 9.3 Keamanan & Kontrol Akses
 
@@ -903,7 +931,7 @@ Agar tim Flutter dan React dapat langsung membangun UI, state management, dan al
 - **Rate Limiting:** Endpoint login dibatasi maks 10 percobaan/menit per IP+email; endpoint `POST /orders` dibatasi untuk mencegah spam bot. Endpoint OTP/reset/ganti password/unggah foto memiliki batas tersendiri (lihat BR-09 dan `API_SPECS.md`).
 - **Keamanan OTP & Sesi:** OTP disimpan ter-hash, berumur 10 menit, maksimal 5 percobaan, dan sekali pakai; respons `forgot-password` anti-enumerasi akun; reset/ganti password dan perubahan status/outlet barista mencabut token terkait (BR-08, BR-09).
 - **Keamanan Unggah File:** Foto profil divalidasi tipe MIME dan ukuran (JPG/PNG/WebP, maks 2 MB, dimensi maks 4000×4000), nama file diacak, dan hanya disimpan di disk `public` tanpa eksekusi skrip.
-- **Rahasia & Data Pribadi:** `FONNTE_TOKEN` dan kredensial SMTP hanya di environment, tidak di repository. Nomor HP pelanggan dikirim ke Fonnte hanya sebagai target notifikasi pesanan siap diambil.
+- **Rahasia & Data Pribadi:** File kredensial Service Account Firebase (`FCM_CREDENTIALS_PATH`) dan kredensial SMTP hanya di environment/server, tidak pernah di-commit ke repository. Kepemilikan `user_device_tokens` otomatis dipindahkan saat ganti akun di perangkat sama dan dibersihkan saat logout maupun reset password agar notifikasi pesanan tidak bocor ke akun lain.
 
 ### 9.4 Usability & Kesiapan Operasional Lapangan
 
@@ -943,32 +971,33 @@ Seluruh skenario berikut wajib diimplementasikan sebagai _Automated Feature Test
 | QA-25  | BR-09  | OTP benar sebelum 10 menit (dengan password baru valid); OTP salah 5 kali; OTP setelah 10 menit.                 | Benar → `200`, password diganti; salah 5× → `OTP_ATTEMPTS_EXCEEDED` dan OTP hangus; lewat waktu → `OTP_EXPIRED`.                                                   |
 | QA-26  | BR-09  | Kirim `forgot-password` lebih dari batas (mis. permintaan ke-2 untuk email sama dalam 60 detik).                 | `429 TOO_MANY_REQUESTS` dengan `Retry-After`; berlaku juga untuk `reset-password`.                                                                                 |
 | QA-27  | BR-09  | Reset password berhasil, lalu OTP yang sama dipakai lagi; login dengan password lama.                            | Pemakaian ulang → `OTP_INVALID`; password lama gagal; semua token lama dicabut.                                                                                    |
-| QA-28  | BR-10  | Barista menandai pesanan `SIAP_DIAMBIL` (Fonnte di-fake).                                                        | Tepat satu panggilan `POST /send` ke nomor `62…` pelanggan; pesan memuat `pickup_code`, nama outlet, daftar item snapshot, dan total berformat rupiah.             |
-| QA-29  | BR-10  | Fonnte membalas error (`status:false`/timeout) lalu job di-retry.                                                | Status pesanan tetap `SIAP_DIAMBIL` (`200`), maksimal 3 percobaan kirim, job masuk `failed_jobs` setelah retry habis, dan tidak ada pesan ganda saat kirim sukses. |
-| QA-30  | BR-10  | Transisi ke `DIPROSES`, `SELESAI`, dan `DIBATALKAN`.                                                             | Tidak ada panggilan ke Fonnte.                                                                                                                                     |
+| QA-28  | BR-10  | `POST /device-tokens` daftar/upsert (termasuk ganti akun di perangkat sama), `DELETE /device-tokens` idempoten, role non-customer, dan `reset-password` pada akun bertoken. | Token tersimpan/di-reassign ke user terbaru; `DELETE` menghapus milik user aktif dan tetap `200` bila diulang; non-customer ditolak `403 FORBIDDEN`; `reset-password` membersihkan seluruh `user_device_tokens` milik user. |
+| QA-29  | BR-10  | Barista menandai `DIPROSES → SIAP_DIAMBIL` atau membatalkan `MENUNGGU → DIBATALKAN` untuk pelanggan dengan token perangkat aktif (FCM di-fake).                              | Tepat satu panggilan FCM HTTP v1 per token aktif dengan `notification.title`, `notification.body` (item snapshot / `cancel_reason`), dan `data.order_id`.                                                               |
+| QA-30  | BR-10  | FCM membalas `UNREGISTERED` (404), FCM membalas error transien `500`/timeout, atau pelanggan tidak memiliki device token.                                                    | `UNREGISTERED` langsung menghapus baris token tanpa retry; error transien tetap sukses (`200`), maks 3 retry lalu masuk `failed_jobs` tanpa error ke pelanggan; tanpa token dilewati tanpa retry.                      |
+| QA-31  | BR-10  | Transisi `MENUNGGU → DIPROSES`, `SIAP_DIAMBIL → SELESAI`, serta pembatalan mandiri oleh pelanggan (`POST /orders/{id}/cancel`).                                              | Tidak ada panggilan ke FCM.                                                                                                                                                                                             |
 
 ## 11. Peta Jalan Rilis & Mitigasi Risiko
 
 ### 11.1 Tahapan Pelaksanaan
 
-| Fase                              | Fokus Pekerjaan                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Deliverable Utama                                                         |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| **Fase 0 — Fondasi & Kontrak**    | Finalisasi skema DB, kontrak `openapi.yaml`, fixture seed data, dan Mock API.                                                                                                                                                                                                                                                                                                                                                                                                            | Dokumen OpenAPI, server Mock API aktif untuk tim Flutter & React.         |
-| **Fase 1 — Pengembangan Paralel** | • **Backend:** Migrasi MySQL, Seeder (3 outlet, 4 kategori, 12 menu), API v1 (**38 endpoint**), email OTP, integrasi Fonnte, Feature Tests 10 aturan bisnis (QA-01 s.d. QA-30).<br>• **Mobile (Flutter):** Katalog, keranjang, checkout, kode pengambilan, pantau & batal, pengaturan akun, lupa password OTP.<br>• **Web (React):** Antrean FIFO barista, state-locked buttons, toggle stok, riwayat pesanan, CRUD menu/kategori/outlet/user Admin, pengaturan akun, lupa password OTP. | Aplikasi terhubung ke Mock API & seluruh unit/feature test backend hijau. |
-| **Fase 2 — Integrasi & Pilot**    | Penyambungan Flutter & React ke Laravel Staging, uji kirim email OTP dan WhatsApp Fonnte dengan device nyata, uji beban simulasi jam 08.00/12.00, UAT di 1 outlet pilot (`OUT-01`), lalu rollout penuh ke `OUT-02` & `OUT-03`.                                                                                                                                                                                                                                                           | Aplikasi siap produksi di 3 outlet tanpa bug kritikal aturan bisnis.      |
-| **Fase 3 — Pasca-MVP**            | Evaluasi adopsi 30 hari pertama dan prioritas fitur lanjutan (pembayaran QRIS, notifikasi FCM/WebSocket, promo).                                                                                                                                                                                                                                                                                                                                                                         | Backlog Fase 2 berdasarkan metrik nyata lapangan.                         |
+| Fase                              | Fokus Pekerjaan                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Deliverable Utama                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| **Fase 0 — Fondasi & Kontrak**    | Finalisasi skema DB, kontrak `openapi.yaml`, fixture seed data, dan Mock API.                                                                                                                                                                                                                                                                                                                                                                                                                               | Dokumen OpenAPI, server Mock API aktif untuk tim Flutter & React.         |
+| **Fase 1 — Pengembangan Paralel** | • **Backend:** Migrasi MySQL, Seeder (3 outlet, 4 kategori, 12 menu), API v1 (**40 endpoint**), email OTP, integrasi FCM HTTP v1 API, Feature Tests 10 aturan bisnis (QA-01 s.d. QA-31).<br>• **Mobile (Flutter):** Katalog, keranjang, checkout, kode pengambilan, pantau & batal, pengaturan akun, lupa password OTP, integrasi FCM push notification (Android).<br>• **Web (React):** Antrean FIFO barista, state-locked buttons, toggle stok, riwayat pesanan, CRUD menu/kategori/outlet/user Admin, pengaturan akun, lupa password OTP. | Aplikasi terhubung ke Mock API & seluruh unit/feature test backend hijau. |
+| **Fase 2 — Integrasi & Pilot**    | Penyambungan Flutter & React ke Laravel Staging, uji kirim email OTP dan push notification FCM dengan perangkat Android nyata, uji beban simulasi jam 08.00/12.00, UAT di 1 outlet pilot (`OUT-01`), lalu rollout penuh ke `OUT-02` & `OUT-03`.                                                                                                                                                                                                                                                                | Aplikasi siap produksi di 3 outlet tanpa bug kritikal aturan bisnis.      |
+| **Fase 3 — Pasca-MVP**            | Evaluasi adopsi 30 hari pertama dan prioritas fitur lanjutan (pembayaran QRIS, WebSocket real-time, dukungan penuh APNs iOS, promo).                                                                                                                                                                                                                                                                                                                                                                         | Backlog Fase 2 berdasarkan metrik nyata lapangan.                         |
 
 ### 11.2 Daftar Risiko & Rencana Mitigasi
 
-| Risiko                                                      | Dampak                                                                   | Mitigasi                                                                                                                                                                                                                   |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Lonjakan pre-order serentak pada 07.55–08.05                | Barista tetap kewalahan memproses puluhan pesanan masuk bersamaan.       | Urutkan antrean secara FIFO yang jelas, batasi 5 porsi/menu (BR-03), dan sediakan toggle cepat "Habis" (BR-04) untuk item yang stoknya menipis di outlet.                                                                  |
-| Ketidakcocokan antara Mock API dan Laravel API              | Integrasi tertunda di Fase 2 karena perbedaan struktur field JSON.       | Gunakan `openapi.yaml` sebagai kontrak tunggal dan validasikan response Laravel API terhadap skema OpenAPI yang sama.                                                                                                      |
-| Pesanan _No-Show_ (Pelanggan tidak mengambil pesanan)       | Pemborosan bahan baku & pesanan menggantung di status `SIAP_DIAMBIL`.    | Catat kebijakan operasional penyelesaian pesanan tak terambil di akhir hari (lihat Pertanyaan Terbuka #3) dan pertimbangkan pembayaran digital pada Fase 2.                                                                |
-| Perbedaan jam perangkat vs server                           | Pelanggan mengira outlet buka padahal jam ponsel salah, atau sebaliknya. | Jadikan `server_time` dari header/meta API sebagai acuan tampilan countdown/status `is_open_now` di Flutter.                                                                                                               |
-| Device Fonnte terputus, token tidak valid, atau kuota habis | Pelanggan tidak menerima WhatsApp pesanan siap diambil.                  | Pengiriman asinkron best-effort dengan retry; kegagalan akhir tercatat di `failed_jobs` (pantau `php artisan queue:failed`); status pesanan tidak terpengaruh (BR-10); pelanggan tetap dapat memantau status via aplikasi. |
-| Penyalahgunaan OTP (email bombing / tebak OTP)              | Kotak masuk korban dibanjiri, atau akun diambil alih.                    | Rate limit per IP dan per email, OTP 6 digit berumur 10 menit dengan maks 5 percobaan, respons anti-enumerasi (BR-09).                                                                                                     |
-| Penghapusan outlet/barista/kategori yang keliru             | Riwayat hilang atau operasional outlet terhenti.                         | _Soft delete_, proteksi `OUTLET_IN_USE` dan `CATEGORY_IN_USE`, serta dialog konfirmasi di UI (BR-08).                                                                                                                      |
+| Risiko                                                          | Dampak                                                                   | Mitigasi                                                                                                                                                                                                                   |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Lonjakan pre-order serentak pada 07.55–08.05                    | Barista tetap kewalahan memproses puluhan pesanan masuk bersamaan.       | Urutkan antrean secara FIFO yang jelas, batasi 5 porsi/menu (BR-03), dan sediakan toggle cepat "Habis" (BR-04) untuk item yang stoknya menipis di outlet.                                                                  |
+| Ketidakcocokan antara Mock API dan Laravel API                  | Integrasi tertunda di Fase 2 karena perbedaan struktur field JSON.       | Gunakan `openapi.yaml` sebagai kontrak tunggal dan validasikan response Laravel API terhadap skema OpenAPI yang sama.                                                                                                      |
+| Pesanan _No-Show_ (Pelanggan tidak mengambil pesanan)           | Pemborosan bahan baku & pesanan menggantung di status `SIAP_DIAMBIL`.    | Catat kebijakan operasional penyelesaian pesanan tak terambil di akhir hari (lihat Pertanyaan Terbuka #3) dan pertimbangkan pembayaran digital pada Fase 2.                                                                |
+| Perbedaan jam perangkat vs server                               | Pelanggan mengira outlet buka padahal jam ponsel salah, atau sebaliknya. | Jadikan `server_time` dari header/meta API sebagai acuan tampilan countdown/status `is_open_now` di Flutter.                                                                                                               |
+| Izin notifikasi ditolak, token kadaluarsa, atau gangguan FCM    | Pelanggan tidak menerima push notification saat pesanan siap atau batal. | Pengiriman asinkron best-effort dengan retry; token `UNREGISTERED` otomatis dihapus; kegagalan akhir tercatat di `failed_jobs`; status pesanan tidak terpengaruh (BR-10); aplikasi tetap memiliki fallback polling 5–10 detik. |
+| Penyalahgunaan OTP (email bombing / tebak OTP)                  | Kotak masuk korban dibanjiri, atau akun diambil alih.                    | Rate limit per IP dan per email, OTP 6 digit berumur 10 menit dengan maks 5 percobaan, respons anti-enumerasi (BR-09).                                                                                                     |
+| Penghapusan outlet/barista/kategori yang keliru                 | Riwayat hilang atau operasional outlet terhenti.                         | _Soft delete_, proteksi `OUTLET_IN_USE` dan `CATEGORY_IN_USE`, serta dialog konfirmasi di UI (BR-08).                                                                                                                      |
 
 ## 12. Pertanyaan Terbuka (Open Questions) untuk Stakeholder
 
@@ -984,9 +1013,9 @@ Sebelum pengembangan penuh dimulai, pemilik/stakeholder perlu mengonfirmasi 8 ke
    Apakah login pelanggan cukup menggunakan Email + Password, atau memerlukan OTP WhatsApp/SMS untuk menekan risiko pemesanan fiktif (jika pembayaran masih di outlet)? _(Update 1.1: pemulihan password sudah memakai OTP email; pertanyaan ini kini hanya menyangkut OTP saat registrasi/login.)_
 5. **Pemisahan Peran Web: Barista vs Admin:**
    Apakah barista di outlet hanya boleh mengubah status pesanan dan toggle stok "Habis", sementara perubahan harga dan CRUD menu dibatasi khusus untuk peran Admin/Pemilik?
-6. **Kebutuhan Real-Time (Polling vs WebSocket/FCM):**
-   Untuk MVP, auto-refresh polling setiap 5 detik di Web Barista dan 5–10 detik di Mobile Pelanggan sudah memadai dengan kompleksitas infrastruktur rendah. Apakah polling 5 detik dapat diterima sebelum implementasi WebSocket/Push Notification di Fase 2?
-7. **Persetujuan Pelanggan, Biaya & Kuota Notifikasi WhatsApp (Fonnte):**
-   Notifikasi WA pesanan siap diambil dikirim otomatis ke nomor HP yang didaftarkan pelanggan. Apakah perlu persetujuan eksplisit (opt-in) atau opsi berhenti menerima pesan? Siapa yang menanggung paket/kuota Fonnte, dan apakah satu nomor device khusus KopiKita sudah disiapkan?
+6. **Kebutuhan Real-Time (Polling vs WebSocket):**
+   Untuk MVP, auto-refresh polling setiap 5 detik di Web Barista dan fallback polling 5–10 detik di Mobile Pelanggan (mendampingi push notification FCM) sudah memadai dengan kompleksitas infrastruktur rendah. Apakah skema ini dapat diterima sebelum implementasi WebSocket real-time di Fase 2?
+7. **Kepemilikan Project Firebase & Prioritas Dukungan iOS (APNs):**
+   Push notification MVP menggunakan FCM HTTP v1 API dengan target awal perangkat Android tanpa biaya per pesan. Apakah akun/project Firebase resmi KopiKita sudah disiapkan untuk menampung kredensial Service Account produksi, dan kapan target prioritas aktivasi sertifikat APNs untuk pengguna iOS di Fase 2?
 8. **Kebijakan Penghapusan & Penonaktifan Data Master:**
    Dokumen ini mengasumsikan outlet, kategori, dan barista dihapus secara soft delete, dan outlet tidak dapat dihapus selama masih ada pesanan/staf aktif. Apakah kebijakan ini sesuai, atau pemilik menginginkan penghapusan permanen / arsip tertentu?

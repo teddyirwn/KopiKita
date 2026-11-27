@@ -250,6 +250,22 @@ expectError($r, 'CURRENT_PASSWORD_INVALID', 422, 'password lama salah');
 $r = req('POST', '/profile/photo', [], $customerToken);
 expectError($r, 'VALIDATION_ERROR', 422, 'photo tanpa file');
 
+echo "== device tokens (FCM) ==\n";
+$r = req('POST', '/device-tokens', ['token' => 'fcm_test_token_1234567890', 'platform' => 'android'], $customerToken);
+check($r['status'] === 200 && ($r['data']['data']['platform'] ?? null) === 'android', 'POST /device-tokens customer');
+
+$r = req('POST', '/device-tokens', ['token' => 'fcm_test_token_1234567890', 'platform' => 'android'], $baristaToken);
+expectError($r, 'FORBIDDEN', 403, 'POST /device-tokens non-customer');
+
+$r = req('POST', '/device-tokens', ['token' => 'fcm_test_token_1234567890', 'platform' => 'web'], $customerToken);
+expectError($r, 'VALIDATION_ERROR', 422, 'POST /device-tokens platform invalid');
+
+$r = req('DELETE', '/device-tokens', ['token' => 'fcm_test_token_1234567890'], $customerToken);
+check($r['status'] === 200 && $r['data']['data'] === null, 'DELETE /device-tokens customer');
+
+$r = req('DELETE', '/device-tokens', ['token' => 'fcm_test_token_1234567890'], $customerToken);
+check($r['status'] === 200 && $r['data']['data'] === null, 'DELETE /device-tokens idempoten');
+
 echo "== cleanup ==\n";
 $r = req('POST', '/_mock/reset', null, $adminToken);
 check($r['status'] === 200, 'reset akhir');

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: KopiKita Pre-Order API
-  version: 1.2.0
+  version: 1.3.0
   description: |
     Kontrak API MVP Sistem Pre-Order KopiKita (3 outlet perkantoran), selaras dengan `docs/API_SPECS.md`.
 
@@ -459,6 +459,20 @@ components:
         user:
           $ref: '#/components/schemas/User'
 
+    DeviceToken:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        platform:
+          type: string
+          enum: [android, ios]
+          example: android
+        last_used_at:
+          type: string
+          format: date-time
+
 paths:
   /auth/register:
     post:
@@ -644,7 +658,7 @@ paths:
   /auth/reset-password:
     post:
       summary: Tetapkan password baru dengan OTP (langkah 2)
-      description: Setelah berhasil, semua token user dicabut sehingga perangkat lain harus login ulang.
+      description: Setelah berhasil, semua token Sanctum dan `user_device_tokens` milik user dicabut/dihapus sehingga perangkat lain harus login ulang.
       tags: [Reset Password]
       security: []
       parameters:
@@ -828,6 +842,81 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+
+  /device-tokens:
+    post:
+      summary: Daftar atau perbarui FCM device token pelanggan
+      description: |
+        Khusus `role: customer`. Upsert berdasarkan `token`: jika token yang sama sebelumnya terdaftar pada akun lain, kepemilikan otomatis dipindahkan ke pengguna aktif.
+      tags: [Notifikasi]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, platform]
+              properties:
+                token:
+                  type: string
+                  minLength: 10
+                  maxLength: 255
+                platform:
+                  type: string
+                  enum: [android, ios]
+      responses:
+        '200':
+          description: Device token berhasil didaftarkan
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        $ref: '#/components/schemas/DeviceToken'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
+    delete:
+      summary: Hapus FCM device token pelanggan saat logout
+      description: 'Khusus `role: customer`. Idempoten; hanya menghapus token milik pengguna login.'
+      tags: [Notifikasi]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  minLength: 10
+                  maxLength: 255
+      responses:
+        '200':
+          description: 'Device token dihapus (`data: null`)'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SuccessBase'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        nullable: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/Validation'
 
   /outlets:
     get:
@@ -1136,7 +1225,7 @@ paths:
       description: |
         State machine: MENUNGGU→DIPROSES|DIBATALKAN, DIPROSES→SIAP_DIAMBIL, SIAP_DIAMBIL→SELESAI.
         Pembatalan hanya sah dari MENUNGGU; dari status lain dibalas `ORDER_CANNOT_BE_CANCELLED`.
-        Transisi `DIPROSES → SIAP_DIAMBIL` memicu notifikasi WhatsApp (best-effort).
+        Transisi `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` (oleh staf) memicu push notification FCM (best-effort).
       tags: [Operasional]
       parameters:
         - $ref: '#/components/parameters/OutletId'
