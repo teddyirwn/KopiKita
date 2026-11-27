@@ -112,7 +112,7 @@ class OrderController extends Controller
             ->when(
                 $search !== '',
                 fn ($q) => $q->where(function ($q) use ($search) {
-                    $q->where('pickup_code', strtoupper($search))
+                    $q->where('pickup_code', 'like', '%' . strtoupper($search) . '%')
                         ->orWhereHas('customer', fn ($q) => $q
                             ->where('name', 'like', "%{$search}%")
                             ->orWhere('phone_number', 'like', "%{$search}%"));
