@@ -32,6 +32,12 @@ Revisi ini menambah 22 endpoint baru (total 39) dan mengubah beberapa perilaku e
 - Reset password menjadi **2 langkah**: endpoint `verify-reset-otp` dihapus; `reset-password` menerima `email`, `otp`, `password`, `password_confirmation`; konsep `reset_token` dan error `RESET_TOKEN_INVALID` dihapus. Total endpoint menjadi **38**.
 - Notifikasi WhatsApp dipicu transisi `DIPROSES → SIAP_DIAMBIL` (bukan `SELESAI`), tanpa tabel `whatsapp_notifications`; kegagalan bersifat best-effort dan tercatat di `failed_jobs`. Template pesan baru.
 
+## Catatan Perubahan (27 November 2026) — Revisi 1.3
+
+- Integrasi WhatsApp Fonnte **dibatalkan** dan diganti menjadi **Mobile Push Notification (FCM HTTP v1 API)** dengan target awal Android.
+- **Baru** — 2 endpoint manajemen device token (`POST /device-tokens`, `DELETE /device-tokens`) khusus `role: customer`. Total endpoint menjadi **40**.
+- Push notification FCM dipicu oleh transisi `DIPROSES → SIAP_DIAMBIL` dan `MENUNGGU → DIBATALKAN` **oleh staf** (`barista`/`admin`). `POST /auth/reset-password` ikut menghapus seluruh `user_device_tokens` milik user.
+
 ## Daftar Isi
 
 - [Kontrak Respons](#kontrak-respons)
@@ -40,6 +46,7 @@ Revisi ini menambah 22 endpoint baru (total 39) dan mengubah beberapa perilaku e
 - [Autentikasi](#autentikasi)
 - [Reset Password via OTP Email](#reset-password-via-otp-email)
 - [Pengaturan Akun (Semua Role)](#pengaturan-akun-semua-role)
+- [Device Token — Pelanggan](#device-token--pelanggan)
 - [Katalog Publik](#katalog-publik)
 - [Pesanan — Pelanggan](#pesanan--pelanggan)
 - [Operasional — Barista & Admin (termasuk Riwayat Pesanan)](#operasional--barista--admin)
@@ -47,7 +54,7 @@ Revisi ini menambah 22 endpoint baru (total 39) dan mengubah beberapa perilaku e
 - [Manajemen User — Admin](#manajemen-user--admin)
 - [Manajemen Kategori — Admin](#manajemen-kategori--admin)
 - [Master Menu — Admin](#master-menu--admin)
-- [Notifikasi Otomatis — WhatsApp (Fonnte)](#notifikasi-otomatis--whatsapp-fonnte)
+- [Notifikasi Otomatis — Mobile Push Notification (FCM HTTP v1 API)](#notifikasi-otomatis--mobile-push-notification-fcm-http-v1-api)
 - [Referensi](#referensi)
 
 ## Kontrak Respons
@@ -112,6 +119,7 @@ Registrasi publik selalu menghasilkan `role: customer`. Akun `barista` dibuat da
 | -------------------------------------------------------------------- | ----------- | -------------- | --------------------------------------------- |
 | Reset password OTP (`/auth/forgot-password`, `/auth/reset-password`) | Ya (publik) | Ya (publik)    | Ya (publik)                                   |
 | Pengaturan akun (`/profile*`)                                        | Ya          | Ya             | Ya                                            |
+| Device Token Push Notification (`/device-tokens`)                    | Ya          | —              | —                                             |
 | Riwayat pesanan (`/admin/orders/history`, `/admin/orders/{orderId}`) | —           | Outlet sendiri | Semua outlet                                  |
 | CRUD outlet (`/admin/outlets*`)                                      | —           | —              | Ya                                            |
 | CRUD user (`/admin/users*`)                                          | —           | —              | Ya (barista: CRUD penuh; customer: baca saja) |
@@ -250,7 +258,7 @@ Tanpa autentikasi.
 | password              | string | required, min 8, `confirmed`  |
 | password_confirmation | string | required                      |
 
-**Response 200** — `data: null`. Efek samping: password diganti, record OTP dihapus, seluruh token user dicabut.
+**Response 200** — `data: null`. Efek samping: password diganti, record OTP dihapus, seluruh token Sanctum dan seluruh `user_device_tokens` milik user dihapus.
 
 Error: 422 `OTP_INVALID` / `OTP_EXPIRED` / `OTP_ATTEMPTS_EXCEEDED` / `VALIDATION_ERROR`, 429 `TOO_MANY_REQUESTS`.
 
@@ -307,6 +315,52 @@ Ganti password saat sudah login.
 | password_confirmation | string | required                                                      |
 
 **Response 200** — `data: null`. Semua token selain token yang sedang dipakai dicabut.
+
+## Device Token — Pelanggan
+
+Wajib Bearer token dan khusus role `customer` (role `barista`/`admin` ditolak `403 FORBIDDEN`).
+
+### `POST /device-tokens` 🔒
+
+Mendaftarkan atau memperbarui (`upsert`) token FCM perangkat pelanggan untuk menerima push notification status pesanan. Satu akun dapat memiliki banyak token perangkat (`1:N`). Jika `token` yang sama sebelumnya terdaftar pada `user_id` lain (mis. pengguna berganti akun di perangkat yang sama), kepemilikan `user_id` otomatis dipindahkan ke pengguna yang sedang login.
+
+**Body**
+
+| Field    | Tipe   | Aturan                                            |
+| -------- | ------ | ------------------------------------------------- |
+| token    | string | required, min 10, max 255                         |
+| platform | string | required, salah satu: `android` \| `ios`          |
+
+**Response 200**
+
+```json
+{
+  "success": true,
+  "message": "Device token berhasil didaftarkan",
+  "meta": { "server_time": "2026-11-27T08:15:00+07:00" },
+  "data": {
+    "id": 1,
+    "platform": "android",
+    "last_used_at": "2026-11-27T08:15:00+07:00"
+  }
+}
+```
+
+Error: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN` (bukan `customer`), 422 `VALIDATION_ERROR`.
+
+### `DELETE /device-tokens` 🔒
+
+Menghapus token FCM perangkat milik pengguna yang sedang login (dipanggil secara best-effort saat logout). Bersifat idempoten: jika token tidak ditemukan atau sudah terhapus, tetap mengembalikan `200 OK`. Hanya menghapus token yang dimiliki `auth()->id()`.
+
+**Body**
+
+| Field | Tipe   | Aturan                    |
+| ----- | ------ | ------------------------- |
+| token | string | required, min 10, max 255 |
+
+**Response 200** — `data: null`.
+
+Error: 401 `UNAUTHENTICATED`, 403 `FORBIDDEN` (bukan `customer`), 422 `VALIDATION_ERROR`.
 
 Error: 422 `CURRENT_PASSWORD_INVALID` / `VALIDATION_ERROR`, 429 `TOO_MANY_REQUESTS`.
 
@@ -516,7 +570,7 @@ Pembatalan oleh staf hanya valid dari `MENUNGGU`; membatalkan dari `DIPROSES` / 
 
 Setiap transisi dicatat di `order_status_logs`.
 
-Transisi ke `SIAP_DIAMBIL` memicu notifikasi WhatsApp otomatis ke pelanggan (lihat [Notifikasi Otomatis — WhatsApp](#notifikasi-otomatis--whatsapp-fonnte)). Pengiriman berjalan asinkron setelah transaksi commit dan kegagalannya tidak menggagalkan respons endpoint ini.
+Transisi ke `SIAP_DIAMBIL` maupun `DIBATALKAN` oleh staf (`barista`/`admin`) memicu push notification FCM otomatis ke pelanggan (lihat [Notifikasi Otomatis — Mobile Push Notification](#notifikasi-otomatis--mobile-push-notification-fcm-http-v1-api)). Pengiriman berjalan asinkron setelah transaksi commit dan kegagalannya tidak menggagalkan respons endpoint ini.
 
 **Body**
 
@@ -768,58 +822,100 @@ Hapus menu (soft delete).
 
 **Response 200** — `data: null`. Error: 404 `RESOURCE_NOT_FOUND`.
 
-## Notifikasi Otomatis — WhatsApp (Fonnte)
+## Notifikasi Otomatis — Mobile Push Notification (FCM HTTP v1 API)
 
-Tidak ada endpoint baru; ini perilaku sisi server yang dipicu `PATCH /admin/outlets/{outletId}/orders/{orderId}/status` saat `status = SIAP_DIAMBIL`.
+Tidak ada endpoint pengiriman manual; ini perilaku sisi server yang dipicu `PATCH /admin/outlets/{outletId}/orders/{orderId}/status` oleh staf (`barista`/`admin`). Target MVP adalah Android terlebih dahulu (field `platform` sudah mendukung `android|ios`; setup sertifikat APNs iOS pasca-MVP).
 
 **Aturan**
 
-- Hanya transisi `DIPROSES → SIAP_DIAMBIL` yang mengirim pesan. `DIPROSES`, `SELESAI`, dan `DIBATALKAN` tidak.
-- Dikirim lewat queue job yang didispatch setelah transaksi commit (`afterCommit`). Gagal kirim tidak membatalkan perubahan status dan tidak mengubah respons API.
-- Idempoten: dispatch tepat satu kali per pesanan dijamin state machine (transisi `DIPROSES → SIAP_DIAMBIL` hanya dapat sukses sekali; `lockForUpdate`). Retry job hanya terjadi pada kegagalan; jendela duplikat sempit akibat crash worker diterima (best-effort). `retry_after` queue wajib lebih besar dari timeout job.
-- Retry: 3 percobaan dengan backoff 30 detik, 2 menit, 5 menit; timeout HTTP 15 detik.
-- Target diambil dari `users.phone_number` pelanggan dan dinormalisasi ke format `62…` (`08…` → `628…`, `+62…` → `62…`). Pelanggan tanpa nomor HP dilewati dan dicatat di log aplikasi (tanpa retry).
-- Kegagalan akhir tercatat otomatis di `failed_jobs` (queue driver `database`; payload memuat `order_id`). Tidak ada tabel log khusus dan tidak ada pesan error ke pelanggan.
+- Hanya dua transisi oleh staf yang mengirim push notification:
+  1. `DIPROSES → SIAP_DIAMBIL`
+  2. `MENUNGGU → DIBATALKAN` (khusus pembatalan oleh barista/admin; pembatalan mandiri pelanggan lewat `POST /orders/{orderId}/cancel` **tidak** memicu push notification).
+  `MENUNGGU → DIPROSES` dan `SIAP_DIAMBIL → SELESAI` tidak mengirim notifikasi.
+- Dikirim lewat queue job (`SendOrderStatusPush`) yang didispatch setelah transaksi commit (`afterCommit`). Gagal kirim tidak membatalkan perubahan status dan tidak mengubah respons API.
+- Idempoten: kedua transisi pemicu saling eksklusif dan masing-masing hanya dapat sukses sekali per pesanan (state machine + `lockForUpdate`). Retry job hanya terjadi pada kegagalan transien; jendela duplikat sempit akibat crash worker diterima (best-effort). `retry_after` queue wajib lebih besar dari timeout job (`90 > 30`).
+- Retry: 3 percobaan dengan backoff 30 detik, 2 menit, 5 menit; timeout HTTP 15 detik; timeout job 30 detik.
+- Target diambil dari tabel `user_device_tokens` milik `orders.customer_id` (`1:N` multi-device). Pelanggan tanpa device token dilewati dan dicatat di log aplikasi (tanpa retry).
+- Auto-prune token: jika FCM membalas error `UNREGISTERED` (HTTP 404) atau token invalid, baris token terkait langsung dihapus dari `user_device_tokens` tanpa retry.
+- Kegagalan akhir pada error transien tercatat otomatis di `failed_jobs` (queue driver `database`; payload memuat `order_id`). Tidak ada tabel log khusus dan tidak ada pesan error ke pelanggan.
 
-**Panggilan ke Fonnte**
+**Panggilan ke FCM HTTP v1 API**
 
 ```http
-POST https://api.fonnte.com/send
-Authorization: <FONNTE_TOKEN>        # token langsung, tanpa awalan "Bearer"
-Content-Type: application/x-www-form-urlencoded
-
-target=6281234567890&message=<teks>&countryCode=62
+POST https://fcm.googleapis.com/v1/projects/{FCM_PROJECT_ID}/messages:send
+Authorization: Bearer <oauth2_service_account_token>
+Content-Type: application/json
 ```
 
-Fonnte dapat membalas HTTP 200 dengan `"status": false` dan field `reason` (mis. `target invalid`, `token invalid`, `device disconnected`). Sukses ditentukan dari body `status: true`, bukan dari kode HTTP saja.
+Token akses OAuth2 (`https://www.googleapis.com/auth/firebase.messaging`) diperoleh dari kredensial Service Account JSON (`FCM_CREDENTIALS_PATH`) dan di-cache ±50 menit.
 
-**Template pesan**
+**Contoh Payload `SIAP_DIAMBIL` (`ORDER_READY`)**
 
+```json
+{
+  "message": {
+    "token": "fcm_eXaMpLeToKeN9876543210",
+    "notification": {
+      "title": "Pesanan K7P9M2 Siap Diambil!",
+      "body": "KopiKita Sudirman Plaza · 2× Es Kopi Susu Gula Aren, 1× Smoked Beef & Cheese Sandwich · Total Rp 72.000 (bayar di kasir)"
+    },
+    "data": {
+      "type": "ORDER_READY",
+      "order_id": "104",
+      "pickup_code": "K7P9M2",
+      "status": "SIAP_DIAMBIL",
+      "outlet_name": "KopiKita Sudirman Plaza"
+    },
+    "android": {
+      "priority": "HIGH",
+      "notification": {
+        "channel_id": "kopikita_orders"
+      }
+    }
+  }
+}
 ```
-Pesanan *{pickup_code}* di {outlet_name} sudah siap diambil.
-{list_menu}
-Total Rp {total_amount} (bayar di kasir).
+
+**Contoh Payload `DIBATALKAN` oleh Staf (`ORDER_CANCELLED`)**
+
+```json
+{
+  "message": {
+    "token": "fcm_eXaMpLeToKeN9876543210",
+    "notification": {
+      "title": "Pesanan K7P9M2 Dibatalkan",
+      "body": "KopiKita Sudirman Plaza: Stok bahan sedang habis"
+    },
+    "data": {
+      "type": "ORDER_CANCELLED",
+      "order_id": "104",
+      "pickup_code": "K7P9M2",
+      "status": "DIBATALKAN",
+      "outlet_name": "KopiKita Sudirman Plaza",
+      "cancel_reason": "Stok bahan sedang habis"
+    },
+    "android": {
+      "priority": "HIGH",
+      "notification": {
+        "channel_id": "kopikita_orders"
+      }
+    }
+  }
+}
 ```
 
-- `{list_menu}`: satu baris per item `- {quantity}× {menu_name_snapshot}` (snapshot BR-05, bukan nama menu live).
-- `{total_amount}`: `number_format(total, 0, ',', '.')` → `72.000`.
-
-Contoh render:
-
-```
-Pesanan *K7P9M2* di KopiKita Sudirman Plaza sudah siap diambil.
-- 2× Es Kopi Susu Gula Aren
-- 1× Smoked Beef & Cheese Sandwich
-Total Rp 72.000 (bayar di kasir).
-```
+- `{ringkasan_item}` menggunakan `menu_name_snapshot` (BR-05, bukan nama menu live).
+- `{total_amount}` menggunakan `number_format(total, 0, ',', '.')` → `72.000`.
+- Seluruh nilai di dalam `data` bertipe `string` sesuai spesifikasi FCM HTTP v1.
 
 **Konfigurasi `.env`**
 
-| Variabel          | Contoh                   | Keterangan                                          |
-| ----------------- | ------------------------ | --------------------------------------------------- |
-| `FONNTE_ENABLED`  | `true`                   | `false` menonaktifkan pengiriman (mis. di lokal/CI) |
-| `FONNTE_TOKEN`    | `xxxxxxxx`               | Token device Fonnte (jangan di-commit)              |
-| `FONNTE_BASE_URL` | `https://api.fonnte.com` | Dipisah agar mudah di-fake di test                  |
+| Variabel               | Contoh                                   | Keterangan                                                     |
+| ---------------------- | ---------------------------------------- | -------------------------------------------------------------- |
+| `FCM_ENABLED`          | `true`                                   | `false` menonaktifkan pengiriman (mis. di lokal/CI)            |
+| `FCM_PROJECT_ID`       | `kopikita-preorder`                      | Project ID Firebase                                            |
+| `FCM_CREDENTIALS_PATH` | `storage/app/firebase-credentials.json`  | Path file JSON Service Account Firebase (jangan di-commit)     |
+| `FCM_BASE_URL`         | `https://fcm.googleapis.com`             | Dipisah agar mudah di-fake di test                             |
 
 ## Referensi
 
