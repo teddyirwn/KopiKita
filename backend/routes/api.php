@@ -8,15 +8,12 @@ use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
-    // Endpoint Publik 
+    // Endpoint Publik
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
-
-    
 
     // Katalog Publik
     Route::get('/outlets', [CatalogController::class, 'outlets']);
@@ -28,7 +25,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/auth/logout', [AuthController::class, 'logout']);
         Route::get('/auth/me', [AuthController::class, 'me']);
 
-        //  Pelanggan 
+        //  Pelanggan
         Route::middleware('role:customer')->group(function () {
             Route::get('/orders', [OrderController::class, 'index']);
             Route::post('/orders', [OrderController::class, 'store']);
@@ -38,6 +35,10 @@ Route::prefix('v1')->group(function () {
 
         // Grup Operasional Web (barista & admin)
         Route::prefix('admin')->middleware(['role:barista,admin', 'outlet.access'])->group(function () {
+
+            // API-09: riwayat & detail harus didaftarkan SEBELUM route {outletId} di bawah agar tidak tertangkap {orderId}
+            Route::get('/orders/history', [AdminOrderController::class, 'history']);
+            Route::get('/orders/{orderId}', [AdminOrderController::class, 'show']);
 
             Route::get('/outlets/{outletId}/orders', [AdminOrderController::class, 'index']);
             Route::patch('/outlets/{outletId}/orders/{orderId}/status', [AdminOrderController::class, 'updateStatus']);

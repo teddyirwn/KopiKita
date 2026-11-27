@@ -22,6 +22,7 @@ class OrderResource extends JsonResource
             'outlet' => new OutletResource($this->whenLoaded('outlet')),
             'customer' => new UserResource($this->whenLoaded('customer')),
             'items' => OrderItemResource::collection($this->whenLoaded('items')),
+            'status_logs' => OrderStatusLogResource::collection($this->whenLoaded('statusLogs')),
         ];
     }
 }
