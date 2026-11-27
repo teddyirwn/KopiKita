@@ -4,6 +4,7 @@ import toast from "react-hot-toast";
 import MenuDeleteDialog from "../components/menu/MenuDeleteDialog";
 import MenuFormDialog from "../components/menu/MenuFormDialog";
 import { randomMenuCode, filterMenus } from "../store/menuSelectors";
+import OutletPicker from "../components/OutletPicker";
 import { useMenuStore } from "../store/menuStore";
 import { useOrderStore } from "../store/orderStore";
 import { formatRupiah } from "../utils/format";
@@ -71,29 +72,35 @@ const MenuMasterPage = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-4 sm:justify-between">
-        <label className="min-w-0 flex-1 sm:w-40 sm:flex-none">
-          <span className="sr-only">Filter kategori</span>
-          <select
-            className="select select-sm w-full"
-            value={categoryId ?? ""}
-            onChange={(event) =>
-              setCategoryId(
-                event.target.value ? Number(event.target.value) : null,
-              )
-            }
-          >
-            <option value="">Semua kategori</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div className="flex min-w-0 flex-col gap-2 sm:flex-none sm:flex-row sm:items-center">
+          <div className="min-w-0 sm:w-56 sm:flex-none">
+            <OutletPicker />
+          </div>
+
+          <label className="min-w-0 sm:w-40 sm:flex-none">
+            <span className="sr-only">Filter kategori</span>
+            <select
+              className="select select-sm w-full"
+              value={categoryId ?? ""}
+              onChange={(event) =>
+                setCategoryId(
+                  event.target.value ? Number(event.target.value) : null,
+                )
+              }
+            >
+              <option value="">Semua kategori</option>
+              {categories.map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <button
           type="button"
-          className="btn btn-primary btn-sm"
+          className="btn btn-primary btn-sm w-full sm:w-auto"
           onClick={() => setEditing({ menu: null })}
         >
           <Plus aria-hidden="true" size={16} />
@@ -119,12 +126,16 @@ const MenuMasterPage = () => {
         <table className="table">
           <thead>
             <tr>
-              <th scope="col">Menu</th>
-              <th scope="col">Kategori</th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="whitespace-nowrap">
+                Menu
+              </th>
+              <th scope="col" className="whitespace-nowrap">
+                Kategori
+              </th>
+              <th scope="col" className="text-right whitespace-nowrap">
                 Harga
               </th>
-              <th scope="col" className="text-right">
+              <th scope="col" className="text-right whitespace-nowrap">
                 Aksi
               </th>
             </tr>
@@ -146,7 +157,7 @@ const MenuMasterPage = () => {
 
               return (
                 <tr key={menu.id}>
-                  <td>
+                  <td className="whitespace-nowrap">
                     <div className="flex items-center gap-2">
                       {menu.image_url ? (
                         <img
@@ -170,8 +181,10 @@ const MenuMasterPage = () => {
                       </div>
                     </div>
                   </td>
-                  <td className="text-sm">{menu.category?.name ?? "—"}</td>
-                  <td className="text-right font-mono text-sm tabular-nums">
+                  <td className="text-sm whitespace-nowrap">
+                    {menu.category?.name ?? "—"}
+                  </td>
+                  <td className="text-right font-mono text-sm whitespace-nowrap tabular-nums">
                     {formatRupiah(menu.base_price)}
                   </td>
                   <td className="text-right whitespace-nowrap">

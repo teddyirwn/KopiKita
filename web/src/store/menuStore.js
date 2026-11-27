@@ -1,8 +1,8 @@
 import { create } from "zustand";
+import { getCategories } from "../services/categoryService";
 import {
   createMenu,
   deleteMenu,
-  getCategories,
   getOutletMenus,
   updateMenu,
   updateMenuAvailability,
@@ -22,8 +22,8 @@ export const useMenuStore = create((set, get) => ({
   timer: null,
 
   loadCategories: async () => {
-    if (get().categories.length) return;
     try {
+      // selalu segarkan: kategori bisa berubah dari halaman Master Kategori (FE-06)
       set({ categories: await getCategories() });
     } catch {
       // kategori hanya untuk filter/label form; daftar menu tetap jalan

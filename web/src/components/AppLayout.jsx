@@ -2,14 +2,16 @@ import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Menu, Volume2, VolumeX } from "lucide-react";
 import AppSidebar from "./AppSidebar";
-import OutletPicker from "./OutletPicker";
 import { formatClock } from "../utils/format";
 import { useOrderStore } from "../store/orderStore";
 
 const PAGE_TITLES = {
   "/": "Antrean Pesanan",
   "/stok-menu": "Stok Menu Outlet",
-  "/master-menu": "Master Menu",
+  "/master-menu": "Manajemen Menu",
+  "/master-outlet": "Manajemen Outlet",
+  "/master-pengguna": "Manajemen Pengguna",
+  "/master-kategori": "Manajemen Kategori",
 };
 
 const AppLayout = () => {
@@ -36,12 +38,12 @@ const AppLayout = () => {
       )}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex flex-col gap-2 border-b border-base-300 bg-base-100 px-4 py-3 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
-          <div className="flex items-center gap-2">
+        <header className="flex min-h-14 items-center gap-2 border-b border-base-300 bg-base-100 px-4">
+          <div className="flex h-14 min-w-0 flex-1 items-center gap-2">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="btn btn-ghost btn-sm lg:hidden"
+              className="btn btn-ghost btn-sm shrink-0 lg:hidden"
               aria-expanded={sidebarOpen}
               aria-controls="app-sidebar"
               aria-label="Buka menu"
@@ -49,12 +51,12 @@ const AppLayout = () => {
               <Menu aria-hidden="true" size={20} />
             </button>
 
-            <h1 className="font-display text-xl font-bold">
+            <h1 className="truncate font-display text-xl font-bold">
               {PAGE_TITLES[pathname] ?? "KopiKita"}
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 md:ml-auto">
+          <div className="flex items-center gap-2">
             {/* Stok sinkron & mute hanya relevan untuk polling antrean ("/"). */}
             {pathname === "/" && (
               <div className="hidden items-center gap-2 md:flex">
@@ -83,8 +85,6 @@ const AppLayout = () => {
                 </button>
               </div>
             )}
-
-            <OutletPicker />
           </div>
         </header>
 

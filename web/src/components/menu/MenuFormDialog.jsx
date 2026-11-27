@@ -105,6 +105,7 @@ const MenuFormBody = ({
                 maxLength={120}
                 value={form.name}
                 onChange={setField("name")}
+                placeholder="contoh: Kopi Susu Gula Aren"
                 className="input w-full"
               />
             </label>
@@ -149,6 +150,7 @@ const MenuFormBody = ({
                 inputMode="numeric"
                 value={form.base_price}
                 onChange={setField("base_price")}
+                placeholder="15000"
                 className="input w-full font-mono tabular-nums"
               />
             </label>
@@ -160,6 +162,7 @@ const MenuFormBody = ({
               rows={2}
               value={form.description}
               onChange={setField("description")}
+              placeholder="contoh: espresso, susu, gula aren"
               className="textarea w-full"
             />
           </label>

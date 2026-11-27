@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { History, LayoutGrid, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import OrderColumn from "../components/queue/OrderColumn";
+import OutletPicker from "../components/OutletPicker";
 import { useOrderStore } from "../store/orderStore";
 import { filterOrders, groupOrders } from "../store/orderSelectors";
 
@@ -58,14 +59,14 @@ const QueueBoardPage = () => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" className="tabs tabs-box w-full md:w-auto">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div role="tablist" className="tabs tabs-box w-full shrink-0 sm:w-auto">
           <button
             type="button"
             role="tab"
             aria-selected={view === "queue"}
             onClick={() => setView("queue")}
-            className={`tab flex-1 gap-1.5 md:flex-none ${view === "queue" ? "tab-active" : ""}`}
+            className={`tab flex-1 gap-1.5 sm:flex-none ${view === "queue" ? "tab-active" : ""}`}
           >
             <LayoutGrid aria-hidden="true" size={14} />
             Antrean
@@ -75,27 +76,33 @@ const QueueBoardPage = () => {
             role="tab"
             aria-selected={view === "history"}
             onClick={() => setView("history")}
-            className={`tab flex-1 gap-1.5 md:flex-none ${view === "history" ? "tab-active" : ""}`}
+            className={`tab flex-1 gap-1.5 sm:flex-none ${view === "history" ? "tab-active" : ""}`}
           >
             <History aria-hidden="true" size={14} />
             Riwayat Hari Ini
           </button>
         </div>
 
-        <div className="relative w-full md:max-w-xs">
-          <Search
-            aria-hidden="true"
-            size={16}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base-content/50"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Cari kode pengambilan / nama"
-            aria-label="Cari kode pengambilan atau nama pelanggan"
-            className="input w-full"
-          />
+        <div className="flex w-full flex-col gap-2 sm:min-w-0 sm:flex-1 sm:flex-row sm:items-center lg:justify-end">
+          <div className="relative w-full sm:min-w-0 sm:max-w-64 sm:flex-1">
+            <Search
+              aria-hidden="true"
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base-content/50"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Cari kode pengambilan / nama"
+              aria-label="Cari kode pengambilan atau nama pelanggan"
+              className="input w-full"
+            />
+          </div>
+
+          <div className="w-full shrink-0 sm:w-60">
+            <OutletPicker size="md" />
+          </div>
         </div>
       </div>
 
