@@ -1,5 +1,6 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  History,
   LayoutGrid,
   LogOut,
   Package,
@@ -16,6 +17,7 @@ const ROLE_LABEL = { barista: "Barista", admin: "Admin" };
 
 const NAV_ITEMS = [
   { to: "/", end: true, label: "Antrean Pesanan", icon: LayoutGrid },
+  { to: "/riwayat", label: "Riwayat Pesanan", icon: History },
   { to: "/stok-menu", label: "Stok Menu Outlet", icon: Package },
   {
     to: "/master-menu",
