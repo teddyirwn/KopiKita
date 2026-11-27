@@ -3,6 +3,7 @@ import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import Pagination from "../components/Pagination";
 import { useOutletStore } from "../store/outletStore";
+import { randomCode } from "../utils/code";
 
 // Envelope error: 422 validasi menaruh pesan per-field di `details.fields`.
 const errorMessage = (error, fallback) => {
@@ -17,8 +18,8 @@ const errorMessage = (error, fallback) => {
   );
 };
 
-const initialForm = (outlet, nextCode = "") => ({
-  code: outlet?.code ?? nextCode,
+const initialForm = (outlet, defaultCode = "") => ({
+  code: outlet?.code ?? defaultCode,
   name: outlet?.name ?? "",
   location_detail: outlet?.location_detail ?? "",
   open_time: outlet?.open_time?.slice(0, 5) ?? "",
@@ -27,8 +28,8 @@ const initialForm = (outlet, nextCode = "") => ({
 });
 
 // FR-W07: form tambah/ubah outlet admin (daisyui <dialog>).
-const OutletFormDialog = ({ outlet, nextCode, pending, onClose, onSubmit }) => {
-  const [form, setForm] = useState(() => initialForm(outlet, nextCode));
+const OutletFormDialog = ({ outlet, defaultCode, pending, onClose, onSubmit }) => {
+  const [form, setForm] = useState(() => initialForm(outlet, defaultCode));
   const [clientError, setClientError] = useState("");
 
   const dialogRef = useCallback((node) => {
@@ -75,13 +76,9 @@ const OutletFormDialog = ({ outlet, nextCode, pending, onClose, onSubmit }) => {
             <label className="block">
               <span className="mb-1 block text-sm font-semibold">Kode</span>
               <input
-                required
-                maxLength={20}
                 value={form.code}
-                onChange={setField("code")}
-                readOnly={Boolean(outlet)}
-                placeholder="contoh: OUT-01"
-                className="input w-full font-mono"
+                readOnly // kode dibuat sistem (OUT-XXXXXX acak): identitas outlet, tak boleh diedit
+                className="input w-full cursor-default bg-base-200 font-mono text-base-content/60"
               />
             </label>
 
@@ -246,9 +243,6 @@ const OutletMasterPage = () => {
     }
   };
 
-  // shortcut: nomor urut dari total outlet; bentrok hanya jika ada kode yang dihapus.
-  const nextCode = `OUT-${String((pagination?.total ?? 0) + 1).padStart(2, "0")}`;
-
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 sm:justify-between">
@@ -363,7 +357,7 @@ const OutletMasterPage = () => {
       {editing && (
         <OutletFormDialog
           outlet={editing.outlet}
-          nextCode={nextCode}
+          defaultCode={randomCode("OUT-")}
           pending={pendingId === (editing.outlet?.id ?? "new")}
           onClose={() => setEditing(null)}
           onSubmit={handleSave}
@@ -389,7 +383,7 @@ const OutletMasterPage = () => {
             </h2>
             <p id="outlet-delete-desc" className="mt-2 text-sm text-base-content/80">
               <strong>{deleting.outlet.name}</strong> akan dihapus. Outlet tidak
-              bisa dihapus jika masih ada pesanan aktif atau staf aktif.
+              bisa dihapus jika masih ada pesanan aktif atau barista aktif.
             </p>
 
             {deleting.inUse && (

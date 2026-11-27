@@ -7,6 +7,7 @@ import { useOrderStore } from "../store/orderStore";
 
 const PAGE_TITLES = {
   "/": "Antrean Pesanan",
+  "/riwayat": "Riwayat Pesanan",
   "/stok-menu": "Stok Menu Outlet",
   "/master-menu": "Manajemen Menu",
   "/master-outlet": "Manajemen Outlet",

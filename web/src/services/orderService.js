@@ -27,3 +27,12 @@ export const updateOrderStatus = async (
   );
   return data;
 };
+
+// FE-07: riwayat pesanan lintas waktu (barista: outlet sendiri, admin: semua outlet).
+export const getOrderHistory = async (params = {}) => {
+  const { data } = await apiClient.get("/admin/orders/history", { params });
+  return { orders: data.data ?? [], pagination: data.meta?.pagination ?? null };
+};
+
+export const getOrderDetail = async (orderId) =>
+  (await apiClient.get(`/admin/orders/${orderId}`)).data.data;

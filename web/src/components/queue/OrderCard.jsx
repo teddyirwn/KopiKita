@@ -4,23 +4,8 @@ import toast from "react-hot-toast";
 import CancelOrderDialog from "./CancelOrderDialog";
 import { NEXT_ACTION, canCancel } from "../../store/orderSelectors";
 import { formatRupiah } from "../../utils/format";
+import { STATUS_BADGE, STATUS_LABEL } from "../../utils/orderStatus";
 import { useOrderStore } from "../../store/orderStore";
-
-const STATUS_BADGE = {
-  MENUNGGU: "badge-warning",
-  DIPROSES: "badge-secondary",
-  SIAP_DIAMBIL: "badge-success",
-  SELESAI: "badge-neutral",
-  DIBATALKAN: "badge-error",
-};
-
-const STATUS_LABEL = {
-  MENUNGGU: "Menunggu",
-  DIPROSES: "Diproses",
-  SIAP_DIAMBIL: "Siap diambil",
-  SELESAI: "Selesai",
-  DIBATALKAN: "Dibatalkan",
-};
 
 const timeFormatter = new Intl.DateTimeFormat("id-ID", {
   hour: "2-digit",

@@ -1715,7 +1715,7 @@ if ($method === 'GET' && $path === '/api/v1/admin/orders/history') {
         }
         if ($search !== '') {
             $customer = findUser($state, (int) $order['customer_id'], true);
-            $byCode = strtoupper((string) $order['pickup_code']) === strtoupper($search);
+            $byCode = str_contains(strtoupper((string) $order['pickup_code']), strtoupper($search));
             $byName = $customer !== null && str_contains(strtolower((string) $customer['name']), strtolower($search));
             $byPhone = $customer !== null && str_contains(strtolower((string) ($customer['phone_number'] ?? '')), strtolower($search));
             if (!$byCode && !$byName && !$byPhone) {
