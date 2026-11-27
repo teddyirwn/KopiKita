@@ -5,6 +5,7 @@ import CategoryMasterPage from "./pages/CategoryMasterPage";
 import LoginPage from "./pages/LoginPage";
 import MenuMasterPage from "./pages/MenuMasterPage";
 import MenuStockPage from "./pages/MenuStockPage";
+import OrderHistoryPage from "./pages/OrderHistoryPage";
 import OutletMasterPage from "./pages/OutletMasterPage";
 import QueueBoardPage from "./pages/QueueBoardPage";
 import UserMasterPage from "./pages/UserMasterPage";
@@ -24,6 +25,7 @@ const App = () => {
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<QueueBoardPage />} />
+          <Route path="/riwayat" element={<OrderHistoryPage />} />
           <Route path="/stok-menu" element={<MenuStockPage />} />
           <Route
             path="/master-menu"

@@ -47,11 +47,9 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
   const setField = (key) => (event) =>
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
-  // Outlet/status berubah -> token barista dicabut oleh backend.
+  // Ganti outlet -> token barista dicabut oleh backend (nonaktif akun tidak diberi badge).
   const willRevoke =
-    user &&
-    (Number(form.outlet_id) !== user.outlet_id ||
-      form.is_active !== user.is_active);
+    user && Number(form.outlet_id) !== user.outlet_id;
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -105,7 +103,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
                 maxLength={150}
                 value={form.email}
                 onChange={setField("email")}
-                placeholder="nama@kopikita.id"
+                placeholder="contoh: johndoe@gmail.com"
                 className="input w-full"
               />
             </label>
@@ -143,7 +141,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
                 )}
                 {outlets.map((outlet) => (
                   <option key={outlet.id} value={outlet.id}>
-                    {outlet.code} — {outlet.name}
+                    {outlet.name}
                   </option>
                 ))}
               </select>
@@ -153,7 +151,7 @@ const UserFormDialog = ({ user, outlets, pending, onClose, onSubmit }) => {
           <label className="flex items-center gap-2 text-sm">
             <input
               type="checkbox"
-              className="toggle toggle-sm"
+              className="toggle toggle-sm toggle-success"
               checked={form.is_active}
               onChange={(event) =>
                 setForm((prev) => ({
@@ -457,9 +455,7 @@ const UserMasterPage = () => {
               Hapus akun barista?
             </h2>
             <p className="mt-2 text-sm text-base-content/80">
-              Akun <strong>{deleting.user.name}</strong> akan dihapus dan
-              sesinya dicabut. Riwayat status pesanan yang pernah dibuat tetap
-              tersimpan.
+              Akun <strong>{deleting.user.name}</strong> akan dihapus.
             </p>
             <div className="modal-action">
               <button

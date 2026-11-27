@@ -1,6 +1,8 @@
 // Logika murni halaman menu: tanpa dependency agar bisa diuji `node --test`.
 // Catatan kontrak: MenuResource tidak mengirim `category_id`, hanya objek `category`.
 
+import { randomCode } from "../utils/code";
+
 export const filterMenus = (menus = [], { query = "", categoryId = null } = {}) => {
   const needle = query.trim().toLowerCase();
 
@@ -16,11 +18,5 @@ export const applyToggle = (menus = [], menuId, isAvailable) =>
     menu.id === menuId ? { ...menu, is_available: isAvailable } : menu,
   );
 
-const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // 32 karakter, sama dengan backend seeder
-
 // Kode menu acak 6 karakter format MN-XXXXXX; backend tetap penjaga keunikan (BR-05).
-export const randomMenuCode = () => {
-  // 256 % 32 === 0 -> modulo tanpa bias
-  const bytes = crypto.getRandomValues(new Uint8Array(6));
-  return `MN-${Array.from(bytes, (b) => CODE_CHARS[b % CODE_CHARS.length]).join("")}`;
-};
+export const randomMenuCode = () => randomCode("MN-");

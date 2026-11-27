@@ -70,7 +70,7 @@ const LoginPage = () => {
               name="email"
               type="email"
               autoComplete="username"
-              placeholder="nama@kopikita.test"
+              placeholder="contoh: johndoe@gmail.com"
               className="input input-lg w-full"
               value={form.email}
               onChange={handleChange}

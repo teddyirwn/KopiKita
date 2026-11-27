@@ -38,7 +38,7 @@ const MenuDeleteBody = ({ menuName, pending, onClose, onConfirm }) => {
         </h2>
         <p id="menu-delete-desc" className="mt-2 text-sm text-base-content/80">
           Menu <strong>{menuName}</strong> akan dihapus dari katalog. Pesanan
-          lama tetap tersimpan dengan harga snapshot.
+          lama dengan menu ini akan tetap tersimpan.
         </p>
         <div className="modal-action">
           <button
