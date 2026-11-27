@@ -14,10 +14,9 @@ class CategoryRequest extends FormRequest
         return true;
     }
 
-    protected function prepareForValidation(): void
+   protected function prepareForValidation(): void
     {
-        // slug otomatis dari name bila tidak dikirim atau kosong (BR-08 / API_SPECS)
-        if (! $this->filled('slug') || $this->input('slug') === '') {
+        if ($this->filled('name') && (! $this->filled('slug') || $this->input('slug') === '')) {
             $this->merge([
                 'slug' => Str::slug((string) $this->input('name')),
             ]);
@@ -54,6 +53,7 @@ class CategoryRequest extends FormRequest
         return [
             'name.required' => 'Nama kategori wajib diisi.',
             'name.unique' => 'Nama kategori sudah digunakan. Silakan gunakan nama lain.',
+            'slug.regex' => 'Format slug tidak valid. Hanya huruf kecil, angka, dan tanda hubung (-) yang diperbolehkan.',
             'sort_order.integer' => 'Urutan harus berupa angka.',
             'sort_order.min' => 'Urutan harus bernilai 0 atau lebih.',
         ];
