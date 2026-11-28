@@ -1,14 +1,14 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  ClipboardList,
   History,
-  LayoutGrid,
   LogOut,
-  Package,
-  Settings,
+  PackageCheck,
   Store,
   Tags,
   UserCog,
   Users,
+  UtensilsCrossed,
   X,
 } from "lucide-react";
 import { logout as logoutRequest } from "../services/authService";
@@ -18,13 +18,13 @@ import UserAvatar from "./UserAvatar";
 const ROLE_LABEL = { barista: "Barista", admin: "Admin" };
 
 const NAV_ITEMS = [
-  { to: "/", end: true, label: "Antrean Pesanan", icon: LayoutGrid },
+  { to: "/", end: true, label: "Antrean Pesanan", icon: ClipboardList },
   { to: "/riwayat", label: "Riwayat Pesanan", icon: History },
-  { to: "/stok-menu", label: "Stok Menu Outlet", icon: Package },
+  { to: "/stok-menu", label: "Stok Menu Outlet", icon: PackageCheck },
   {
     to: "/master-menu",
     label: "Manajemen Menu",
-    icon: Settings,
+    icon: UtensilsCrossed,
     adminOnly: true,
   },
   { to: "/master-outlet", label: "Manajemen Outlet", icon: Store, adminOnly: true },

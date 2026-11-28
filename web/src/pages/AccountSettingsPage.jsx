@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Eye, EyeOff } from "lucide-react";
 import UserAvatar from "../components/UserAvatar";
@@ -186,6 +186,55 @@ const ProfileForm = () => {
   );
 };
 
+// Konfirmasi hapus foto profil, pengganti window.confirm agar konsisten dengan dialog lain.
+const PhotoDeleteDialog = ({ pending, onClose, onConfirm }) => {
+  // Elemen <dialog> baru dibuat saat mount -> tampilkan sebagai modal di top layer.
+  const dialogRef = useCallback((node) => {
+    if (node && !node.open) node.showModal();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="modal"
+      aria-labelledby="photo-delete-title"
+      aria-describedby="photo-delete-desc"
+      onClose={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !pending) onClose();
+      }}
+    >
+      <div className="modal-box">
+        <h2 id="photo-delete-title" className="font-display text-xl font-semibold">
+          Hapus foto profil
+        </h2>
+        <p id="photo-delete-desc" className="mt-2 text-sm text-base-content/80">
+          Apakah anda yakin ingin menghapus foto profil?
+        </p>
+        <div className="modal-action">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={onClose}
+            disabled={pending}
+          >
+            Kembali
+          </button>
+          <button
+            type="button"
+            className="btn btn-error"
+            onClick={onConfirm}
+            disabled={pending}
+            aria-busy={pending}
+          >
+            {pending ? "Menghapus…" : "Ya, Hapus"}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+};
+
 // FR-W10: unggah/hapus foto; validasi tipe & ukuran di klien sebelum request.
 const PhotoForm = () => {
   const user = useAuthStore((state) => state.user);
@@ -194,6 +243,7 @@ const PhotoForm = () => {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (!preview) return;
@@ -239,8 +289,6 @@ const PhotoForm = () => {
   };
 
   const handleDelete = async () => {
-    if (!window.confirm("Hapus foto profil?")) return;
-
     setPending(true);
     try {
       const updated = await deleteProfilePhoto();
@@ -251,6 +299,7 @@ const PhotoForm = () => {
       toast.error(errorMessage(requestError, "Gagal menghapus foto."));
     } finally {
       setPending(false);
+      setConfirmOpen(false);
     }
   };
 
@@ -303,7 +352,7 @@ const PhotoForm = () => {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm text-error"
-                onClick={handleDelete}
+                onClick={() => setConfirmOpen(true)}
                 disabled={pending}
               >
                 Hapus Foto
@@ -312,6 +361,14 @@ const PhotoForm = () => {
           </div>
         </div>
       </div>
+
+      {confirmOpen && (
+        <PhotoDeleteDialog
+          pending={pending}
+          onClose={() => setConfirmOpen(false)}
+          onConfirm={handleDelete}
+        />
+      )}
     </section>
   );
 };
