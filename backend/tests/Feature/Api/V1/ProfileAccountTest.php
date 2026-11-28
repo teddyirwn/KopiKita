@@ -158,10 +158,12 @@ class ProfileAccountTest extends TestCase
         $user = $this->makeCustomer();
         Sanctum::actingAs($user);
 
-        // non-gambar -> 422
+        // non-gambar -> 422, hanya satu pesan Indonesia
         $this->post('/api/v1/profile/photo', [
             'photo' => UploadedFile::fake()->create('file.txt', 10),
-        ])->assertStatus(422);
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR')
+            ->assertJsonPath('error.details.photo', ['File harus berupa gambar.']);
 
         // > 2MB -> 422 (approx 3MB)
         $this->post('/api/v1/profile/photo', [
@@ -174,11 +176,103 @@ class ProfileAccountTest extends TestCase
         ])->assertStatus(200)
             ->assertJsonPath('data.profile_photo_url', fn ($url) => is_string($url) && str_contains($url, '/storage/'));
 
-        Storage::disk('public')->assertExists('profile-photos/' . basename(parse_url($response->json('data.profile_photo_url'), PHP_URL_PATH)));
+        Storage::disk('public')->assertExists('profile-photos/'.basename(parse_url($response->json('data.profile_photo_url'), PHP_URL_PATH)));
 
         // DELETE -> null + file hilang
         $this->delete('/api/v1/profile/photo')
             ->assertStatus(200)
             ->assertJsonPath('data.profile_photo_url', null);
+    }
+
+    public function test_pesan_validasi_profil_memakai_bahasa_indonesia(): void
+    {
+        $user = $this->makeCustomer();
+        Sanctum::actingAs($user);
+
+        $this->putJson('/api/v1/profile', [
+            'name' => '',
+            'email' => 'bukan-email',
+        ])->assertStatus(422)
+            ->assertJsonPath('error.code', 'VALIDATION_ERROR')
+            ->assertJsonPath('error.details.name.0', 'Nama wajib diisi.')
+            ->assertJsonPath('error.details.email.0', 'Format email tidak valid.');
+    }
+
+    public function test_429_profile_password_memakai_envelope_tanpa_accept_json(): void
+    {
+        $this->makeCustomer();
+
+        $login = $this->postJson('/api/v1/auth/login', [
+            'email' => 'customer@kopikita.test',
+            'password' => 'password',
+        ])->assertStatus(200)->json('data');
+        $token = explode('|', $login['token'], 2)[1];
+
+        $this->app['auth']->forgetGuards();
+
+        // 5 request diizinkan (limiter 5/menit), ke-6 kena 429.
+        for ($i = 0; $i < 5; $i++) {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($token)->putJson('/api/v1/profile/password', [
+                'current_password' => 'salah123',
+                'password' => 'passwordbaru123',
+                'password_confirmation' => 'passwordbaru123',
+            ])->assertStatus(422);
+        }
+
+        $this->app['auth']->forgetGuards();
+        $response = $this->withToken($token)->put('/api/v1/profile/password', [
+            'current_password' => 'salah123',
+            'password' => 'passwordbaru123',
+            'password_confirmation' => 'passwordbaru123',
+        ]);
+
+        $response->assertStatus(429)
+            ->assertJsonPath('error.code', 'TOO_MANY_REQUESTS')
+            ->assertJsonPath('success', false);
+        $this->assertNotNull($response->json('error.details.retry_after_seconds'));
+        $this->assertNotNull($response->headers->get('Retry-After'));
+    }
+
+    public function test_429_login_memakai_envelope(): void
+    {
+        $this->makeCustomer();
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->app['auth']->forgetGuards();
+            $this->postJson('/api/v1/auth/login', [
+                'email' => 'customer@kopikita.test',
+                'password' => 'password',
+            ])->assertStatus(200);
+        }
+
+        $this->app['auth']->forgetGuards();
+        $response = $this->post('/api/v1/auth/login', [
+            'email' => 'customer@kopikita.test',
+            'password' => 'password',
+        ]);
+
+        $response->assertStatus(429)
+            ->assertJsonPath('error.code', 'TOO_MANY_REQUESTS')
+            ->assertJsonPath('success', false);
+        $this->assertNotNull($response->json('error.details.retry_after_seconds'));
+        $this->assertNotNull($response->headers->get('Retry-After'));
+    }
+
+    public function test_upload_foto_dibatasi_10_per_menit(): void
+    {
+        Storage::fake('public');
+        Sanctum::actingAs($this->makeCustomer());
+
+        for ($i = 0; $i < 10; $i++) {
+            $this->post('/api/v1/profile/photo', [
+                'photo' => UploadedFile::fake()->image('foto.jpg')->size(500),
+            ])->assertStatus(200);
+        }
+
+        $this->post('/api/v1/profile/photo', [
+            'photo' => UploadedFile::fake()->image('foto.jpg')->size(500),
+        ])->assertStatus(429)
+            ->assertJsonPath('error.code', 'TOO_MANY_REQUESTS');
     }
 }

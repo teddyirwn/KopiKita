@@ -2,7 +2,6 @@
 
 namespace App\Http\Requests\Api\V1\Profile;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProfilePhotoRequest extends FormRequest
@@ -15,11 +14,11 @@ class UpdateProfilePhotoRequest extends FormRequest
         return true;
     }
 
-    
     public function rules(): array
     {
         return [
             'photo' => [
+                'bail',
                 'required',
                 'image',
                 'mimes:jpg,jpeg,png,webp',
@@ -33,9 +32,10 @@ class UpdateProfilePhotoRequest extends FormRequest
     {
         return [
             'photo.required' => 'File foto wajib diunggah.',
+            'photo.image' => 'File harus berupa gambar.',
             'photo.mimes' => 'Format harus jpg, jpeg, png, atau webp.',
             'photo.max' => 'Ukuran maksimal 2 MB.',
-            'photo.dimensions' => 'Dimensi maksimal 4000×4000 piksel.',
+            'photo.dimensions' => 'Dimensi maksimal 4000x4000 piksel.',
         ];
     }
 }

@@ -28,7 +28,8 @@ Route::prefix('v1')->group(function () {
 
         // API-10: pengaturan akun (semua role)
         Route::put('/profile', [ProfileController::class, 'update']);
-        Route::post('/profile/photo', [ProfileController::class, 'uploadPhoto']);
+        Route::post('/profile/photo', [ProfileController::class, 'uploadPhoto'])
+            ->middleware('throttle:profile-photo');
         Route::delete('/profile/photo', [ProfileController::class, 'deletePhoto']);
         Route::put('/profile/password', [ProfileController::class, 'updatePassword'])
             ->middleware('throttle:profile-password');
