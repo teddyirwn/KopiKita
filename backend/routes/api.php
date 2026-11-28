@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\OrderController;
+use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -15,6 +16,10 @@ Route::prefix('v1')->group(function () {
     // Endpoint Publik
     Route::post('/auth/register', [AuthController::class, 'register']);
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/auth/forgot-password', [PasswordResetController::class, 'forgot'])
+        ->middleware('throttle:forgot-password');
+    Route::post('/auth/reset-password', [PasswordResetController::class, 'reset'])
+        ->middleware('throttle:reset-password');
 
     // Katalog Publik
     Route::get('/outlets', [CatalogController::class, 'outlets']);
