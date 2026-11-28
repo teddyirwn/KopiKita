@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { Eye, EyeOff } from "lucide-react";
 import toast from "react-hot-toast";
@@ -133,6 +133,15 @@ const LoginPage = () => {
                 {errors.password}
               </p>
             )}
+          </div>
+
+          <div className="flex justify-end">
+            <Link
+              to="/lupa-password"
+              className="link link-hover text-sm font-semibold text-secondary"
+            >
+              Lupa password?
+            </Link>
           </div>
 
           <button

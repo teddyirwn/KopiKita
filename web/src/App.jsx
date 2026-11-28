@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppLayout from "./components/AppLayout";
 import ProtectedRoute from "./components/ProtectedRoute";
+import AccountSettingsPage from "./pages/AccountSettingsPage";
 import CategoryMasterPage from "./pages/CategoryMasterPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import LoginPage from "./pages/LoginPage";
 import MenuMasterPage from "./pages/MenuMasterPage";
 import MenuStockPage from "./pages/MenuStockPage";
@@ -22,11 +24,13 @@ const App = () => {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/lupa-password" element={<ForgotPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route path="/" element={<QueueBoardPage />} />
           <Route path="/riwayat" element={<OrderHistoryPage />} />
           <Route path="/stok-menu" element={<MenuStockPage />} />
+          <Route path="/pengaturan" element={<AccountSettingsPage />} />
           <Route
             path="/master-menu"
             element={
