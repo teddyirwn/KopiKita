@@ -158,22 +158,22 @@ const ForgotPasswordPage = () => {
   const expired = step === 2 && countdown.expires === 0;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-base-300 p-4">
-      <section className="w-full max-w-md rounded-box bg-base-100 p-6 shadow-[var(--kk-shadow-card)]">
-        <Link
-          to="/login"
-          className="link link-hover mb-4 inline-flex items-center gap-1 text-sm font-semibold text-base-content/70"
-        >
-          <ArrowLeft aria-hidden="true" size={16} />
-          Kembali ke halaman masuk
-        </Link>
+    <main className="flex min-h-screen flex-col items-center justify-center bg-base-300 p-4">
+      <Link
+        to="/login"
+        className="link link-hover mb-4 inline-flex w-full max-w-md items-center justify-center gap-1 text-sm font-semibold text-base-content/70"
+      >
+        <ArrowLeft aria-hidden="true" size={16} />
+        Kembali ke halaman login
+      </Link>
 
+      <section className="w-full max-w-md rounded-box bg-base-100 p-6 shadow-[var(--kk-shadow-card)]">
         <h1 className="font-display text-2xl font-bold">Lupa Password</h1>
 
         {step === 1 ? (
           <>
             <p className="mt-1 text-sm text-base-content/70">
-              Masukkan email akun staf Anda. Kode OTP 6 digit akan dikirim ke
+              Masukkan email akun Anda. Kode OTP 6 digit akan dikirim ke
               email tersebut.
             </p>
 
@@ -185,6 +185,7 @@ const ForgotPasswordPage = () => {
                   type="email"
                   maxLength={150}
                   autoComplete="email"
+                  placeholder="johndoe@gmail.com"
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value);
