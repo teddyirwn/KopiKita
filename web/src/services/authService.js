@@ -14,3 +14,15 @@ export const login = async (credentials) => {
 };
 
 export const logout = () => apiClient.post("/auth/logout");
+
+// FE-08: reset password via OTP email (2 langkah, BR-09).
+export const forgotPassword = async (email) => {
+  const { data } = await apiClient.post("/auth/forgot-password", { email });
+  return {
+    expiresIn: data.data?.expires_in ?? 600,
+    resendAfter: data.data?.resend_after ?? 60,
+  };
+};
+
+export const resetPassword = (payload) =>
+  apiClient.post("/auth/reset-password", payload);

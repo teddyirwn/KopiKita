@@ -7,11 +7,13 @@ import {
   Settings,
   Store,
   Tags,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
 import { logout as logoutRequest } from "../services/authService";
 import { useAuthStore } from "../store/authStore";
+import UserAvatar from "./UserAvatar";
 
 const ROLE_LABEL = { barista: "Barista", admin: "Admin" };
 
@@ -38,6 +40,8 @@ const NAV_ITEMS = [
     icon: Tags,
     adminOnly: true,
   },
+  // FE-08: pengaturan akun semua role, diakses dari sidebar.
+  { to: "/pengaturan", label: "Pengaturan Akun", icon: UserCog },
 ];
 
 const AppSidebar = ({ open, onClose }) => {
@@ -106,11 +110,14 @@ const AppSidebar = ({ open, onClose }) => {
       </nav>
 
       <div className="mt-auto flex flex-col gap-3 border-t border-base-300 pt-3 text-xs">
-        <div className="min-w-0">
-          <p className="truncate font-semibold">{user.name}</p>
-          <p className="text-base-content/60">
-            {ROLE_LABEL[user.role] ?? user.role}
-          </p>
+        <div className="flex min-w-0 items-center gap-2">
+          <UserAvatar user={user} size="sm" />
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{user.name}</p>
+            <p className="text-base-content/60">
+              {ROLE_LABEL[user.role] ?? user.role}
+            </p>
+          </div>
         </div>
         <button
           type="button"

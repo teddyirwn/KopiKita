@@ -13,6 +13,7 @@ const PAGE_TITLES = {
   "/master-outlet": "Manajemen Outlet",
   "/master-pengguna": "Manajemen Pengguna",
   "/master-kategori": "Manajemen Kategori",
+  "/pengaturan": "Pengaturan Akun",
 };
 
 const AppLayout = () => {

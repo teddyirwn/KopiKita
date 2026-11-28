@@ -8,6 +8,8 @@ export const useAuthStore = create(
       token: null,
       user: null,
       setSession: ({ token, user }) => set({ token, user }),
+      // FE-08: sinkronkan foto/nama di header setelah perubahan profil.
+      setUser: (user) => set({ user }),
       clearSession: () => set({ token: null, user: null }),
     }),
     {
