@@ -7,6 +7,7 @@ import {
   Settings,
   Store,
   Tags,
+  UserCog,
   Users,
   X,
 } from "lucide-react";
@@ -39,6 +40,8 @@ const NAV_ITEMS = [
     icon: Tags,
     adminOnly: true,
   },
+  // FE-08: pengaturan akun semua role, diakses dari sidebar.
+  { to: "/pengaturan", label: "Pengaturan Akun", icon: UserCog },
 ];
 
 const AppSidebar = ({ open, onClose }) => {

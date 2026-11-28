@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
+import { Eye, EyeOff } from "lucide-react";
 import UserAvatar from "../components/UserAvatar";
 import {
   changePassword,
@@ -8,7 +9,6 @@ import {
   uploadProfilePhoto,
 } from "../services/profileService";
 import { useAuthStore } from "../store/authStore";
-import { useOrderStore } from "../store/orderStore";
 import {
   errorMessage,
   fieldErrors,
@@ -16,12 +16,12 @@ import {
   isValidationError,
 } from "../utils/apiError";
 
-const ROLE_LABEL = { barista: "Barista", admin: "Admin" };
 const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 
 const validatePhoto = (file) => {
-  if (!PHOTO_TYPES.includes(file.type)) return "Format harus JPG, PNG, atau WebP.";
+  if (!PHOTO_TYPES.includes(file.type))
+    return "Format harus JPG, PNG, atau WebP.";
   if (file.size > MAX_PHOTO_BYTES) return "Ukuran maksimal 2 MB.";
   return null;
 };
@@ -30,6 +30,35 @@ const SectionTitle = ({ id, children }) => (
   <h2 id={id} className="font-display text-xl font-semibold">
     {children}
   </h2>
+);
+
+// Toggle show/hide; button di dalam <label> jadi preventDefault agar fokus tidak pindah.
+const PasswordInput = ({ shown, onToggle, label, inputId, ...props }) => (
+  <div className="relative">
+    <input
+      {...props}
+      id={inputId}
+      type={shown ? "text" : "password"}
+      className="input w-full pr-10"
+    />
+    <button
+      type="button"
+      onClick={(event) => {
+        event.preventDefault();
+        onToggle();
+      }}
+      className="btn btn-ghost btn-sm btn-square absolute top-1/2 right-0.5 -translate-y-1/2"
+      aria-label={shown ? `Sembunyikan ${label}` : `Tampilkan ${label}`}
+      aria-pressed={shown}
+      aria-controls={inputId}
+    >
+      {shown ? (
+        <EyeOff aria-hidden="true" size={16} />
+      ) : (
+        <Eye aria-hidden="true" size={16} />
+      )}
+    </button>
+  </div>
 );
 
 const FieldError = ({ id, message }) => {
@@ -43,8 +72,8 @@ const FieldError = ({ id, message }) => {
   );
 };
 
-// FR-W10: ubah nama/email/nomor HP; role & outlet read-only.
-const ProfileForm = ({ outletLabel }) => {
+// FR-W10: ubah nama/email/nomor HP.
+const ProfileForm = () => {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
   const [form, setForm] = useState(() => ({
@@ -86,27 +115,24 @@ const ProfileForm = ({ outletLabel }) => {
       className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-6"
     >
       <SectionTitle id="profile-title">Profil</SectionTitle>
-      <p className="mt-1 text-sm text-base-content/60">
-        Peran dan outlet penugasan hanya dapat diubah oleh admin.
-      </p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
-            <span className="mb-1 block text-sm font-semibold">Nama</span>
-            <input
-              required
-              maxLength={100}
-              value={form.name}
-              onChange={setField("name")}
-              className="input w-full"
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={errors.name ? "name-error" : undefined}
-            />
-            <FieldError id="name-error" message={firstError(errors.name)} />
-          </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-semibold">Nama</span>
+          <input
+            required
+            maxLength={100}
+            value={form.name}
+            onChange={setField("name")}
+            className="input w-full"
+            aria-invalid={Boolean(errors.name)}
+            aria-describedby={errors.name ? "name-error" : undefined}
+          />
+          <FieldError id="name-error" message={firstError(errors.name)} />
+        </label>
 
-          <label className="block">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="block min-w-0 flex-1">
             <span className="mb-1 block text-sm font-semibold">Email</span>
             <input
               required
@@ -122,7 +148,7 @@ const ProfileForm = ({ outletLabel }) => {
             <FieldError id="email-error" message={firstError(errors.email)} />
           </label>
 
-          <label className="block">
+          <label className="block min-w-0 flex-1">
             <span className="mb-1 block text-sm font-semibold">
               Nomor HP (opsional)
             </span>
@@ -138,26 +164,11 @@ const ProfileForm = ({ outletLabel }) => {
                 errors.phone_number ? "phone-error" : "phone-hint"
               }
             />
-            <p id="phone-hint" className="mt-1 text-xs text-base-content/50">
-              Contoh: 081234567890
-            </p>
-            <FieldError id="phone-error" message={firstError(errors.phone_number)} />
+            <FieldError
+              id="phone-error"
+              message={firstError(errors.phone_number)}
+            />
           </label>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <span className="mb-1 block text-sm font-semibold">Peran</span>
-              <p className="input flex w-full items-center bg-base-200 text-base-content/70">
-                {ROLE_LABEL[user.role] ?? user.role}
-              </p>
-            </div>
-            <div>
-              <span className="mb-1 block text-sm font-semibold">Outlet</span>
-              <p className="input flex w-full items-center truncate bg-base-200 text-base-content/70">
-                {outletLabel}
-              </p>
-            </div>
-          </div>
         </div>
 
         <div className="flex justify-end">
@@ -250,7 +261,7 @@ const PhotoForm = () => {
     >
       <SectionTitle id="photo-title">Foto Profil</SectionTitle>
 
-      <div className="mt-4 flex flex-wrap items-center gap-4">
+      <div className="mt-4 flex flex-wrap items-center justify-center md:justify-start gap-4">
         {preview ? (
           <img
             src={preview}
@@ -271,12 +282,12 @@ const PhotoForm = () => {
             aria-describedby={error ? "photo-error" : "photo-hint"}
             className="file-input file-input-sm w-full max-w-xs"
           />
-          <p id="photo-hint" className="text-xs text-base-content/50">
+          <p id="photo-hint" className="text-xs text-center md:text-left text-base-content/50">
             JPG, PNG, atau WebP. Maksimal 2 MB.
           </p>
           <FieldError id="photo-error" message={error} />
 
-          <div className="flex gap-2">
+          <div className="flex justify-center md:justify-start gap-2">
             {preview && (
               <button
                 type="button"
@@ -314,6 +325,9 @@ const PasswordForm = () => {
   });
   const [errors, setErrors] = useState({});
   const [pending, setPending] = useState(false);
+  const [shown, setShown] = useState({});
+  const toggleShown = (key) => () =>
+    setShown((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const setField = (key) => (event) => {
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
@@ -364,17 +378,19 @@ const PasswordForm = () => {
       <SectionTitle id="password-title">Ganti Kata Sandi</SectionTitle>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-3">
-        <label className="block max-w-sm">
+        <label className="block">
           <span className="mb-1 block text-sm font-semibold">
             Kata sandi saat ini
           </span>
-          <input
+          <PasswordInput
+            inputId="current-password"
+            label="kata sandi saat ini"
+            shown={Boolean(shown.current_password)}
+            onToggle={toggleShown("current_password")}
             required
-            type="password"
             autoComplete="current-password"
             value={form.current_password}
             onChange={setField("current_password")}
-            className="input w-full"
             aria-invalid={Boolean(errors.current_password)}
             aria-describedby={
               errors.current_password ? "current-password-error" : undefined
@@ -386,38 +402,46 @@ const PasswordForm = () => {
           />
         </label>
 
-        <div className="grid max-w-xl gap-3 sm:grid-cols-2">
-          <label className="block">
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <label className="block min-w-0 flex-1">
             <span className="mb-1 block text-sm font-semibold">
               Kata sandi baru
             </span>
-            <input
+            <PasswordInput
+              inputId="new-password"
+              label="kata sandi baru"
+              shown={Boolean(shown.password)}
+              onToggle={toggleShown("password")}
               required
-              type="password"
               autoComplete="new-password"
               value={form.password}
               onChange={setField("password")}
-              className="input w-full"
               aria-invalid={Boolean(errors.password)}
-              aria-describedby={errors.password ? "new-password-error" : undefined}
+              aria-describedby={
+                errors.password ? "new-password-error" : undefined
+              }
             />
             <FieldError id="new-password-error" message={errors.password} />
           </label>
 
-          <label className="block">
+          <label className="block min-w-0 flex-1">
             <span className="mb-1 block text-sm font-semibold">
               Konfirmasi kata sandi baru
             </span>
-            <input
+            <PasswordInput
+              inputId="confirm-password"
+              label="konfirmasi kata sandi baru"
+              shown={Boolean(shown.password_confirmation)}
+              onToggle={toggleShown("password_confirmation")}
               required
-              type="password"
               autoComplete="new-password"
               value={form.password_confirmation}
               onChange={setField("password_confirmation")}
-              className="input w-full"
               aria-invalid={Boolean(errors.password_confirmation)}
               aria-describedby={
-                errors.password_confirmation ? "confirm-password-error" : undefined
+                errors.password_confirmation
+                  ? "confirm-password-error"
+                  : undefined
               }
             />
             <FieldError
@@ -443,22 +467,12 @@ const PasswordForm = () => {
 };
 
 // FE-08: halaman pengaturan akun staf (semua role, dijaga ProtectedRoute).
-const AccountSettingsPage = () => {
-  const user = useAuthStore((state) => state.user);
-  const outlets = useOrderStore((state) => state.outlets);
-
-  const outletLabel =
-    user.role === "admin"
-      ? "Semua outlet"
-      : (outlets.find((outlet) => outlet.id === user.outlet_id)?.name ?? "—");
-
-  return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      <ProfileForm outletLabel={outletLabel} />
-      <PhotoForm />
-      <PasswordForm />
-    </div>
-  );
-};
+const AccountSettingsPage = () => (
+  <div className="flex w-full flex-col gap-4">
+    <PhotoForm />
+    <ProfileForm />
+    <PasswordForm />
+  </div>
+);
 
 export default AccountSettingsPage;

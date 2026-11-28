@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, Outlet, useLocation } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { Menu, Volume2, VolumeX } from "lucide-react";
 import AppSidebar from "./AppSidebar";
-import UserAvatar from "./UserAvatar";
 import { formatClock } from "../utils/format";
-import { useAuthStore } from "../store/authStore";
 import { useOrderStore } from "../store/orderStore";
 
 const PAGE_TITLES = {
@@ -21,7 +19,6 @@ const PAGE_TITLES = {
 const AppLayout = () => {
   const { pathname } = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const user = useAuthStore((state) => state.user);
   const initOutlet = useOrderStore((state) => state.initOutlet);
   const lastSyncedAt = useOrderStore((state) => state.lastSyncedAt);
   const muted = useOrderStore((state) => state.muted);
@@ -90,15 +87,6 @@ const AppLayout = () => {
                 </button>
               </div>
             )}
-
-            {/* FE-08: menu avatar -> halaman pengaturan akun. */}
-            <Link
-              to="/pengaturan"
-              aria-label="Pengaturan akun"
-              className="rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <UserAvatar user={user} size="sm" />
-            </Link>
           </div>
         </header>
 
