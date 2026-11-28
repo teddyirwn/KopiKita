@@ -1,11 +1,13 @@
 <?php
 
+use App\Exceptions\DomainException;
 use App\Http\Middleware\EnsureOutletAccess;
 use App\Http\Middleware\EnsureRole;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*')) {
                 return null;
             }
+
             return '/login';
         });
     })
@@ -53,14 +56,29 @@ return Application::configure(basePath: dirname(__DIR__))
                 ], 422);
             }
         });
-        $exceptions->render(function (\App\Exceptions\DomainException $e, Request $request) {
+        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
+            if ($request->is('api/*')) {
+                $retry = (int) ($e->getHeaders()['Retry-After'] ?? 60);
+
+                return response()->json([
+                    'success' => false,
+                    'error' => [
+                        'code' => 'TOO_MANY_REQUESTS',
+                        'message' => "Terlalu banyak percobaan. Coba lagi dalam {$retry} detik.",
+                        'details' => ['retry_after_seconds' => $retry],
+                    ],
+                ], 429, ['Retry-After' => (string) $retry]);
+            }
+        });
+
+        $exceptions->render(function (DomainException $e, Request $request) {
             if ($request->is('api/*')) {
                 $error = [
                     'code' => $e->errorCode,
                     'message' => $e->getMessage(),
                 ];
 
-                if (!empty($e->details)) {
+                if (! empty($e->details)) {
                     $error['details'] = $e->details;
                 }
 
