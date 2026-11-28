@@ -18,6 +18,9 @@ const OTP_MESSAGE = {
     "Terlalu banyak percobaan salah. Minta kode OTP baru.",
 };
 
+// Hanya OTP mati/hangus yang menghentikan percobaan; OTP_INVALID masih bisa dicoba lagi.
+const DEAD_OTP = new Set(["OTP_EXPIRED", "OTP_ATTEMPTS_EXCEEDED"]);
+
 const clock = (total) =>
   `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 
@@ -120,7 +123,18 @@ const ForgotPasswordPage = () => {
       navigate("/login", { replace: true });
     } catch (error) {
       const code = error.response?.data?.error?.code;
-      if (OTP_MESSAGE[code]) {
+      const remaining =
+        error.response?.data?.error?.details?.remaining_attempts;
+
+      if (code === "OTP_INVALID") {
+        setErrors({
+          otp: [
+            remaining
+              ? `Kode OTP salah. Sisa ${remaining} percobaan.`
+              : OTP_MESSAGE.OTP_INVALID,
+          ],
+        });
+      } else if (DEAD_OTP.has(code)) {
         setErrors({ otp: [OTP_MESSAGE[code]] });
         // OTP hangus/kedaluwarsa: aktifkan kirim ulang di layar yang sama.
         setCountdown((prev) => ({ ...prev, expires: 0, resend: 0 }));
