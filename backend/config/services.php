@@ -35,4 +35,11 @@ return [
         ],
     ],
 
+    'fcm' => [
+        'enabled' => (bool) env('FCM_ENABLED', false),
+        'project_id' => env('FCM_PROJECT_ID'),
+        'credentials_path' => env('FCM_CREDENTIALS_PATH'),
+        'base_url' => env('FCM_BASE_URL', 'https://fcm.googleapis.com'),
+    ],
+
 ];

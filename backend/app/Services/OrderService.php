@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Exceptions\DomainException;
+use App\Jobs\SendOrderStatusPush;
 use App\Models\Menu;
 use App\Models\Order;
 use App\Models\OrderStatusLog;
@@ -349,6 +350,16 @@ class OrderService
                 'changed_by_user_id' => $staff->id,
                 'changed_at' => $now,
             ]);
+
+            // BR-10: push hanya untuk transisi oleh staf DIPROSES→SIAP_DIAMBIL dan
+            // MENUNGGU→DIBATALKAN. afterCommit() mencegah dispatch saat transaksi rollback;
+            // state machine + lockForUpdate menjamin sekali per event.
+            if (
+                ($currentStatus === Order::STATUS_DIPROSES && $nextStatus === Order::STATUS_SIAP_DIAMBIL)
+                || ($currentStatus === Order::STATUS_MENUNGGU && $nextStatus === Order::STATUS_DIBATALKAN)
+            ) {
+                SendOrderStatusPush::dispatch($order->id, $nextStatus)->afterCommit();
+            }
 
             return $order->load(['outlet', 'customer', 'items']);
         });

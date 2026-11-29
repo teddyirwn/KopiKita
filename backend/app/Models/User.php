@@ -14,16 +14,18 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 
-#[Fillable(['name', 'email', 'password', 'role', 'outlet_id', 'is_active','phone_number','profile_photo_url'])]
+#[Fillable(['name', 'email', 'password', 'role', 'outlet_id', 'is_active', 'phone_number', 'profile_photo_url'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use  HasApiTokens, HasFactory, Notifiable,SoftDeletes;
+    use HasApiTokens, HasFactory, Notifiable,SoftDeletes;
 
     public const ROLE_CUSTOMER = 'customer';
-    public const ROLE_BARISTA  = 'barista';
-    public const ROLE_ADMIN    = 'admin';
+
+    public const ROLE_BARISTA = 'barista';
+
+    public const ROLE_ADMIN = 'admin';
 
     /**
      * Get the attributes that should be cast.
@@ -33,7 +35,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'password'  => 'hashed',
+            'password' => 'hashed',
             'is_active' => 'boolean',
         ];
     }
@@ -62,6 +64,14 @@ class User extends Authenticatable
     public function statusLogs(): HasMany
     {
         return $this->hasMany(OrderStatusLog::class, 'changed_by_user_id');
+    }
+
+    /**
+     * Token perangkat FCM untuk push notification (multi-device).
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(UserDeviceToken::class);
     }
 
     // ==================== SCOPES ====================
