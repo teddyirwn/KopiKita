@@ -68,6 +68,8 @@ Route::prefix('v1')->group(function () {
             // Route ADMIN
             Route::middleware('role:admin')->group(function () {
                 Route::post('/menus', [MenuController::class, 'store']);
+                // Update dengan file wajib POST + _method=PUT (method spoofing):
+                // PHP tidak mengurai multipart pada method PUT mentah.
                 Route::put('/menus/{menuId}', [MenuController::class, 'update']);
                 Route::delete('/menus/{menuId}', [MenuController::class, 'destroy']);
 

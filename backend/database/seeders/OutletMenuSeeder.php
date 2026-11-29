@@ -18,13 +18,13 @@ class OutletMenuSeeder extends Seeder
             foreach ($menus as $menu) {
                 $isAvailable = true;
 
-                // Butter Croissant habis di OUT-01
-                if ($outlet->code === 'OUT-01' && $menu->name === 'Butter Croissant') {
+                // Butter Croissant habis di KopiKita Sudirman Plaza (id 1)
+                if ($outlet->name === 'KopiKita Sudirman Plaza' && $menu->name === 'Butter Croissant') {
                     $isAvailable = false;
                 }
 
-                // Iced Matcha Latte habis di OUT-02
-                if ($outlet->code === 'OUT-02' && $menu->name === 'Iced Matcha Latte') {
+                // Iced Matcha Latte habis di KopiKita Kuningan Tower (id 2)
+                if ($outlet->name === 'KopiKita Kuningan Tower' && $menu->name === 'Iced Matcha Latte') {
                     $isAvailable = false;
                 }
 
