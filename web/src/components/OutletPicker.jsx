@@ -6,7 +6,16 @@ const OutletPicker = ({ size = "sm" }) => {
   const outletId = useOrderStore((state) => state.outletId);
   const setOutletId = useOrderStore((state) => state.setOutletId);
 
-  if (outlets.length === 0) return null;
+  const className = `select ${size === "sm" ? "select-sm" : ""} w-full pr-10`;
+
+  // Jangan unmount saat daftar belum termuat: refresh membuat select "menghilang" & layout loncat.
+  if (outlets.length === 0) {
+    return (
+      <select className={className} disabled aria-label="Memuat outlet">
+        <option>Memuat outlet…</option>
+      </select>
+    );
+  }
 
   return (
     <label>
@@ -14,7 +23,7 @@ const OutletPicker = ({ size = "sm" }) => {
         {isBarista ? "Outlet penugasan" : "Outlet aktif"}
       </span>
       <select
-        className={`select ${size === "sm" ? "select-sm" : ""} w-full pr-10`}
+        className={className}
         value={outletId ?? ""}
         disabled={isBarista} // barista terkunci ke outlet penugasannya (RBAC)
         onChange={(event) => setOutletId(Number(event.target.value))}
