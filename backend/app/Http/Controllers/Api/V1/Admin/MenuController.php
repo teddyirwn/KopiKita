@@ -12,6 +12,7 @@ use App\Models\OutletMenu;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class MenuController extends Controller
 {
@@ -22,7 +23,7 @@ class MenuController extends Controller
         $outlet = Outlet::find($outletId);
         $menu = Menu::find($menuId);
 
-        if (!$outlet || !$menu) {
+        if (! $outlet || ! $menu) {
             return $this->errorResponse('RESOURCE_NOT_FOUND', 'Outlet atau menu tidak ditemukan.', 404);
         }
 
@@ -30,7 +31,7 @@ class MenuController extends Controller
             ->where('menu_id', $menu->id)
             ->first();
 
-        if (!$outletMenu) {
+        if (! $outletMenu) {
             return $this->errorResponse('RESOURCE_NOT_FOUND', 'Menu tidak terdaftar di outlet ini.', 404);
         }
 
@@ -49,6 +50,7 @@ class MenuController extends Controller
     public function store(MenuRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        unset($validated['image']); // file ditangani terpisah di bawah
 
         $menu = DB::transaction(function () use ($validated, $request) {
             $menu = Menu::create([
@@ -56,7 +58,7 @@ class MenuController extends Controller
                 'code' => $validated['code'],
                 'name' => $validated['name'],
                 'description' => $validated['description'] ?? null,
-                'image_url' => $validated['image_url'] ?? null,
+                'image_url' => $request->hasFile('image') ? $this->storeImage($request) : null,
                 'base_price' => $validated['base_price'],
                 'is_active' => $validated['is_active'] ?? true,
             ]);
@@ -84,12 +86,29 @@ class MenuController extends Controller
     {
         $menu = Menu::find($menuId);
 
-        if (!$menu) {
+        if (! $menu) {
             return $this->errorResponse('RESOURCE_NOT_FOUND', 'Menu tidak ditemukan.', 404);
         }
 
-        $menu->update($request->validated());
+        $validated = $request->validated();
+
+        $oldImageUrl = $menu->image_url;
+        $fileUploaded = $request->hasFile('image');
+
+        unset($validated['image']);
+
+        // Upload file baru menimpa image_url; tanpa file, image_url lama dipertahankan.
+        if ($fileUploaded) {
+            $validated['image_url'] = $this->storeImage($request);
+        }
+
+        $menu->update($validated);
         $menu->load('category');
+
+        // Hapus file lama hanya bila file baru diunggah dan file lama lokal (storage/menus).
+        if ($fileUploaded && $this->isLocalImage($oldImageUrl)) {
+            Storage::disk('public')->delete('menus/'.basename((string) $oldImageUrl));
+        }
 
         return $this->successResponse(
             new MenuResource($menu),
@@ -97,11 +116,26 @@ class MenuController extends Controller
         );
     }
 
+    /**
+     * Simpan file gambar menu ke disk public dan kembalikan URL absolutnya.
+     */
+    private function storeImage(MenuRequest $request): string
+    {
+        $path = $request->file('image')->store('menus', 'public');
+
+        return url('storage/'.$path);
+    }
+
+    private function isLocalImage(?string $imageUrl): bool
+    {
+        return $imageUrl !== null && str_contains($imageUrl, '/storage/menus/');
+    }
+
     public function destroy(int $menuId): JsonResponse
     {
         $menu = Menu::find($menuId);
 
-        if (!$menu) {
+        if (! $menu) {
             return $this->errorResponse('RESOURCE_NOT_FOUND', 'Menu tidak ditemukan.', 404);
         }
 

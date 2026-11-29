@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { Image as ImageIcon, TriangleAlert } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 
 const initialForm = (menu, defaultCode) =>
   menu
@@ -9,7 +9,6 @@ const initialForm = (menu, defaultCode) =>
         category_id: String(menu.category?.id ?? ""),
         base_price: String(menu.base_price ?? ""),
         description: menu.description ?? "",
-        image_url: menu.image_url ?? "",
       }
     : {
         code: defaultCode,
@@ -17,11 +16,18 @@ const initialForm = (menu, defaultCode) =>
         category_id: "",
         base_price: "",
         description: "",
-        image_url: "",
       };
 
+const ACCEPTED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB, sama dengan validasi backend.
+
+const formatFileSize = (bytes) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+    : `${Math.round(bytes / 1024)} KB`;
+
 // FR-W05 / BR-05: form tambah & edit master menu (khusus admin).
-// Hanya di-mount saat terbuka, jadi state form selalu segar tanpa effect.
+// Gambar menu diunggah sebagai file (multipart) alih-alih URL.
 const MenuFormDialog = ({
   open,
   menu,
@@ -54,31 +60,76 @@ const MenuFormBody = ({
   onSubmit,
 }) => {
   const [form, setForm] = useState(() => initialForm(menu, defaultCode));
+  const [file, setFile] = useState(null);
+  const [fileError, setFileError] = useState("");
+  // Saat edit tanpa file baru: pratinjau memakai gambar lama dari server.
+  const [previewUrl, setPreviewUrl] = useState(() => menu?.image_url ?? "");
   const [brokenImage, setBrokenImage] = useState(false);
+  const lastObjectUrl = useRef(null);
 
-  // Elemen <dialog> baru dibuat saat mount -> tampilkan sebagai modal di top layer.
-  const dialogRef = useCallback((node) => {
-    if (node && !node.open) node.showModal();
-  }, []);
+  useEffect(
+    () => () => {
+      // Lepaskan object URL saat dialog ditutup.
+      if (lastObjectUrl.current) URL.revokeObjectURL(lastObjectUrl.current);
+    },
+    [],
+  );
 
   const setField = (key) => (event) => {
     const { value } = event.target;
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    onSubmit({
-      code: form.code.trim(),
-      name: form.name.trim(),
-      category_id: Number(form.category_id),
-      base_price: Number(form.base_price),
-      description: form.description.trim() || null,
-      image_url: form.image_url.trim() || null,
-    });
+  const handleFileChange = (event) => {
+    const selected = event.target.files?.[0] ?? null;
+    setBrokenImage(false);
+
+    if (!selected) {
+      setFile(null);
+      setFileError("");
+      setPreviewUrl(menu?.image_url ?? "");
+      return;
+    }
+
+    if (!ACCEPTED_TYPES.includes(selected.type)) {
+      setFile(null);
+      setFileError("Format gambar harus JPG, JPEG, PNG, atau WebP.");
+      return;
+    }
+
+    if (selected.size > MAX_FILE_SIZE) {
+      setFile(null);
+      setFileError("Ukuran gambar maksimal 2 MB.");
+      return;
+    }
+
+    if (lastObjectUrl.current) URL.revokeObjectURL(lastObjectUrl.current);
+
+    const objectUrl = URL.createObjectURL(selected);
+    lastObjectUrl.current = objectUrl;
+    setFile(selected);
+    setFileError("");
+    setPreviewUrl(objectUrl);
   };
 
-  const showPreview = form.image_url.trim() !== "" && !brokenImage;
+  const handleSubmit = (event) => {
+    event.preventDefault();
+
+    const data = new FormData();
+    data.set("code", form.code.trim());
+    data.set("name", form.name.trim());
+    data.set("category_id", String(Number(form.category_id)));
+    data.set("base_price", String(Number(form.base_price)));
+    data.set("description", form.description.trim());
+    if (file) data.set("image", file);
+
+    onSubmit(data);
+  };
+
+  // Elemen <dialog> baru dibuat saat mount -> tampilkan sebagai modal di top layer.
+  const dialogRef = useCallback((node) => {
+    if (node && !node.open) node.showModal();
+  }, []);
 
   return (
     <dialog
@@ -168,33 +219,36 @@ const MenuFormBody = ({
           </label>
 
           <div>
-            <label className="block">
-              <span className="mb-1 block text-sm font-semibold">
-                URL gambar
-              </span>
-              <input
-                type="url"
-                value={form.image_url}
-                onChange={setField("image_url")}
-                className="input w-full"
-                placeholder="https://…"
-              />
-            </label>
-            {showPreview ? (
+            <span className="mb-1 block text-sm font-semibold">
+              Gambar menu
+            </span>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleFileChange}
+              className="file-input w-full"
+            />
+            {file && (
+              <p className="mt-1 text-xs text-base-content/60">
+                {file.name} — {formatFileSize(file.size)}
+              </p>
+            )}
+            {fileError ? (
+              <p className="mt-1 text-xs text-error" role="alert">
+                {fileError}
+              </p>
+            ) : previewUrl && !brokenImage ? (
               <img
-                src={form.image_url}
+                src={previewUrl}
                 alt="Pratinjau gambar menu"
                 className="mt-2 aspect-video w-full rounded-field border border-base-300 object-cover"
                 onError={() => setBrokenImage(true)}
               />
-            ) : (
-              <p className="mt-2 flex items-center gap-1 text-xs text-base-content/50">
-                <ImageIcon aria-hidden="true" size={14} />
-                {form.image_url.trim() === ""
-                  ? "Tanpa gambar — kartu menu memakai ikon placeholder."
-                  : "URL gambar tidak dapat ditampilkan."}
+            ) : previewUrl ? (
+              <p className="mt-1 text-xs text-base-content/50">
+                Gambar lama tidak dapat ditampilkan.
               </p>
-            )}
+            ) : null}
           </div>
 
           {/* BR-05: harga pesanan lama tidak boleh berubah. */}

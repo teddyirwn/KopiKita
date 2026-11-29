@@ -15,13 +15,18 @@ export const updateMenuAvailability = async (outletId, menuId, isAvailable) => {
   return data.data;
 };
 
+// Payload adalah FormData (gambar menu diunggah sebagai file) atau object
+// biasa; axios otomatis memakai multipart/form-data untuk FormData.
 export const createMenu = async (payload) => {
   const { data } = await apiClient.post("/admin/menus", payload);
   return data.data;
 };
 
 export const updateMenu = async (menuId, payload) => {
-  const { data } = await apiClient.put(`/admin/menus/${menuId}`, payload);
+  // POST + _method=PUT: PHP tidak mengurai multipart pada method PUT mentah,
+  // jadi update dengan file harus lewat method spoofing.
+  if (payload instanceof FormData) payload.set("_method", "PUT");
+  const { data } = await apiClient.post(`/admin/menus/${menuId}`, payload);
   return data.data;
 };
 

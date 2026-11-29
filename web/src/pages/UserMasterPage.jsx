@@ -393,9 +393,7 @@ const UserMasterPage = () => {
                   </td>
                   {isBarista && (
                     <td className="text-sm">
-                      {user.outlet
-                        ? `${user.outlet.code} — ${user.outlet.name}`
-                        : "—"}
+                      {user.outlet ? user.outlet.name : "—"}
                     </td>
                   )}
                   <td>
