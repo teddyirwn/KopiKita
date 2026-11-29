@@ -12,11 +12,13 @@ class CheckoutErrorBanner extends StatelessWidget {
     required this.error,
     required this.onDismiss,
     this.onRetry,
+    this.onOpenAccountSettings,
   });
 
   final CheckoutError error;
   final VoidCallback onDismiss;
   final VoidCallback? onRetry;
+  final VoidCallback? onOpenAccountSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +118,26 @@ class CheckoutErrorBanner extends StatelessWidget {
                     child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
                   ),
                   label: const Text('Coba Lagi'),
+                ),
+              ),
+            ] else if (error.kind ==
+                    CheckoutFailureKind.phoneNumberRequired &&
+                onOpenAccountSettings != null) ...<Widget>[
+              const SizedBox(height: 10),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: OutlinedButton.icon(
+                  key: const Key('cart_checkout_open_settings_button'),
+                  onPressed: onOpenAccountSettings,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(double.infinity, 48),
+                    foregroundColor: style.foreground,
+                    side: BorderSide(color: style.border),
+                  ),
+                  icon: const ExcludeSemantics(
+                    child: Icon(PhosphorIconsRegular.userGear, size: 18),
+                  ),
+                  label: const Text('Lengkapi Nomor HP'),
                 ),
               ),
             ],

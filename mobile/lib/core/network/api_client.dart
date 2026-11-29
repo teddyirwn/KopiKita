@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import '../../features/auth/models/user_model.dart';
@@ -36,11 +37,55 @@ class AuthSessionData {
   final UserModel user;
 }
 
+class ForgotPasswordData {
+  const ForgotPasswordData({
+    required this.expiresIn,
+    required this.resendAfter,
+  });
+
+  factory ForgotPasswordData.fromJson(Map<String, dynamic> json) {
+    return ForgotPasswordData(
+      expiresIn: (json['expires_in'] as num?)?.toInt() ?? 600,
+      resendAfter: (json['resend_after'] as num?)?.toInt() ?? 60,
+    );
+  }
+
+  final int expiresIn;
+  final int resendAfter;
+}
+
+class _MockOtpRecord {
+  const _MockOtpRecord({
+    required this.code,
+    required this.expiresAt,
+    required this.attempts,
+  });
+
+  final String code;
+  final DateTime expiresAt;
+  final int attempts;
+
+  _MockOtpRecord copyWith({int? attempts, DateTime? expiresAt}) {
+    return _MockOtpRecord(
+      code: code,
+      expiresAt: expiresAt ?? this.expiresAt,
+      attempts: attempts ?? this.attempts,
+    );
+  }
+}
+
 class _MockUserRecord {
   const _MockUserRecord({required this.user, required this.password});
 
   final UserModel user;
   final String password;
+
+  _MockUserRecord copyWith({UserModel? user, String? password}) {
+    return _MockUserRecord(
+      user: user ?? this.user,
+      password: password ?? this.password,
+    );
+  }
 }
 
 class _MockMenuSeed {
@@ -155,12 +200,29 @@ class ApiClient {
   ];
 
   final Map<String, int> _mockTokens = <String, int>{};
+  final Map<String, _MockOtpRecord> _mockOtps = <String, _MockOtpRecord>{};
   final List<OrderModel> _mockOrders = <OrderModel>[];
   int _nextMockUserId = 15;
   int _nextMockOrderId = 201;
   int _mockTokenCounter = 1;
 
   List<OrderModel> get mockOrders => List<OrderModel>.unmodifiable(_mockOrders);
+
+  @visibleForTesting
+  String? debugMockOtpFor(String email) {
+    return _mockOtps[email.trim().toLowerCase()]?.code;
+  }
+
+  @visibleForTesting
+  void expireMockOtpFor(String email) {
+    final key = email.trim().toLowerCase();
+    final existing = _mockOtps[key];
+    if (existing != null) {
+      _mockOtps[key] = existing.copyWith(
+        expiresAt: _nowProvider().subtract(const Duration(seconds: 1)),
+      );
+    }
+  }
 
   /// Updates an in-app mock order's status for testing/dev simulation.
   void setMockOrderStatus(
@@ -703,6 +765,189 @@ class ApiClient {
   
 
 
+  Future<ApiResponse<ForgotPasswordData>> forgotPassword({
+    required String email,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockForgotPassword(
+        email: email,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendJson(
+      method: 'POST',
+      path: '/auth/forgot-password',
+      body: <String, dynamic>{'email': email.trim()},
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<ForgotPasswordData>(json, (data) {
+      if (data is Map<String, dynamic>) {
+        return ForgotPasswordData.fromJson(data);
+      }
+      return const ForgotPasswordData(expiresIn: 600, resendAfter: 60);
+    });
+  }
+
+  Future<ApiResponse<void>> resetPassword({
+    required String email,
+    required String otp,
+    required String password,
+    required String passwordConfirmation,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockResetPassword(
+        email: email,
+        otp: otp,
+        password: password,
+        passwordConfirmation: passwordConfirmation,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendJson(
+      method: 'POST',
+      path: '/auth/reset-password',
+      body: <String, dynamic>{
+        'email': email.trim(),
+        'otp': otp.trim(),
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<void>(json, (_) {});
+  }
+
+  Future<ApiResponse<UserModel>> updateProfile({
+    required String token,
+    required String name,
+    required String email,
+    required String phoneNumber,
+  }) async {
+    if (config.useMockApi) {
+      return _mockUpdateProfile(
+        token: token,
+        name: name,
+        email: email,
+        phoneNumber: phoneNumber,
+      );
+    }
+
+    final json = await _sendJson(
+      method: 'PUT',
+      path: '/profile',
+      token: token,
+      body: <String, dynamic>{
+        'name': name.trim(),
+        'email': email.trim(),
+        'phone_number': phoneNumber.trim(),
+      },
+    );
+
+    return ApiResponse.fromEnvelope<UserModel>(
+      json,
+      (data) => UserModel.fromJson(data as Map<String, dynamic>),
+    );
+  }
+
+  Future<ApiResponse<UserModel>> uploadProfilePhoto({
+    required String token,
+    required Uint8List bytes,
+    required String filename,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockUploadProfilePhoto(
+        token: token,
+        bytes: bytes,
+        filename: filename,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendMultipart(
+      path: '/profile/photo',
+      token: token,
+      fieldName: 'photo',
+      bytes: bytes,
+      filename: filename,
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<UserModel>(
+      json,
+      (data) => UserModel.fromJson(data as Map<String, dynamic>),
+    );
+  }
+
+  Future<ApiResponse<UserModel>> deleteProfilePhoto({
+    required String token,
+  }) async {
+    if (config.useMockApi) {
+      return _mockDeleteProfilePhoto(token);
+    }
+
+    final json = await _sendJson(
+      method: 'DELETE',
+      path: '/profile/photo',
+      token: token,
+    );
+
+    return ApiResponse.fromEnvelope<UserModel>(
+      json,
+      (data) => UserModel.fromJson(data as Map<String, dynamic>),
+    );
+  }
+
+  Future<ApiResponse<void>> changePassword({
+    required String token,
+    required String currentPassword,
+    required String password,
+    required String passwordConfirmation,
+    String? mockScenarioOverride,
+  }) async {
+    if (config.useMockApi) {
+      return _mockChangePassword(
+        token: token,
+        currentPassword: currentPassword,
+        password: password,
+        passwordConfirmation: passwordConfirmation,
+        mockScenarioOverride: mockScenarioOverride,
+      );
+    }
+
+    final scenario = mockScenarioOverride?.trim();
+    final json = await _sendJson(
+      method: 'PUT',
+      path: '/profile/password',
+      token: token,
+      body: <String, dynamic>{
+        'current_password': currentPassword,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+      },
+      extraHeaders: (scenario != null && scenario.isNotEmpty)
+          ? <String, String>{'X-Mock-Scenario': scenario}
+          : null,
+    );
+
+    return ApiResponse.fromEnvelope<void>(json, (_) {});
+  }
+
   Future<Map<String, dynamic>> _sendJson({
     required String method,
     required String path,
@@ -749,16 +994,59 @@ class ApiClient {
           throw UnsupportedError('HTTP method $method tidak didukung.');
       }
     } catch (error) {
-      throw ApiException(
-        statusCode: 0,
-        code: 'NETWORK_ERROR',
-        message:
-            'Tidak dapat terhubung ke server API (${config.apiBaseUrl}). '
-            'Aktifkan Mode Mock atau pastikan server berjalan.',
-        details: error.toString(),
-      );
+      throw _buildNetworkError(error);
     }
 
+    return _decodeResponse(response);
+  }
+
+  Future<Map<String, dynamic>> _sendMultipart({
+    required String path,
+    required String token,
+    required String fieldName,
+    required Uint8List bytes,
+    required String filename,
+    Map<String, String>? extraHeaders,
+  }) async {
+    final uri = config.buildUri(path);
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Accept'] = 'application/json'
+      ..headers['Authorization'] = 'Bearer $token';
+    if (config.mockScenario != null && config.mockScenario!.isNotEmpty) {
+      request.headers['X-Mock-Scenario'] = config.mockScenario!;
+    }
+    if (extraHeaders != null && extraHeaders.isNotEmpty) {
+      request.headers.addAll(extraHeaders);
+    }
+    request.files.add(
+      http.MultipartFile.fromBytes(fieldName, bytes, filename: filename),
+    );
+
+    late http.Response response;
+    try {
+      final streamed = await _httpClient
+          .send(request)
+          .timeout(const Duration(seconds: 20));
+      response = await http.Response.fromStream(streamed);
+    } catch (error) {
+      throw _buildNetworkError(error);
+    }
+
+    return _decodeResponse(response);
+  }
+
+  ApiException _buildNetworkError(Object error) {
+    return ApiException(
+      statusCode: 0,
+      code: 'NETWORK_ERROR',
+      message:
+          'Tidak dapat terhubung ke server API (${config.apiBaseUrl}). '
+          'Aktifkan Mode Mock atau pastikan server berjalan.',
+      details: error.toString(),
+    );
+  }
+
+  Map<String, dynamic> _decodeResponse(http.Response response) {
     Map<String, dynamic> decoded;
     try {
       final raw = jsonDecode(response.body);
@@ -779,6 +1067,7 @@ class ApiClient {
       throw ApiException.fromResponseMap(
         statusCode: response.statusCode,
         body: decoded,
+        headers: response.headers,
       );
     }
 
@@ -810,7 +1099,7 @@ class ApiClient {
         details: <String, dynamic>{'field': 'email'},
       );
     }
-    if (!RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{7,11}$').hasMatch(cleanedPhone)) {
+    if (!RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{6,11}$').hasMatch(cleanedPhone)) {
       throw const ApiException(
         statusCode: 422,
         code: 'VALIDATION_ERROR',
@@ -819,11 +1108,11 @@ class ApiClient {
         details: <String, dynamic>{'field': 'phone_number'},
       );
     }
-    if (password.length < 6) {
+    if (password.length < 8) {
       throw const ApiException(
         statusCode: 422,
         code: 'VALIDATION_ERROR',
-        message: 'Kata sandi minimal 6 karakter.',
+        message: 'Kata sandi minimal 8 karakter.',
         details: <String, dynamic>{'field': 'password'},
       );
     }
@@ -1410,6 +1699,369 @@ class ApiClient {
     );
   }
   
+
+  Future<ApiResponse<ForgotPasswordData>> _mockForgotPassword({
+    required String email,
+    String? mockScenarioOverride,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Email wajib diisi dengan format yang valid.',
+        details: <String, dynamic>{
+          'email': 'Email wajib diisi dengan format yang valid.',
+        },
+      );
+    }
+
+    final scenario = (mockScenarioOverride ?? config.mockScenario)
+        ?.trim()
+        .toUpperCase();
+    if (scenario == 'TOO_MANY_REQUESTS') {
+      throw const ApiException(
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Terlalu banyak percobaan. Coba lagi dalam 45 detik.',
+        details: <String, dynamic>{'retry_after_seconds': 45},
+        retryAfterSeconds: 45,
+      );
+    }
+
+    final matched = _mockUsers
+        .where((record) => record.user.email.toLowerCase() == normalizedEmail)
+        .firstOrNull;
+    if (matched != null) {
+      final otpCode = (100000 + _random.nextInt(900000)).toString();
+      _mockOtps[normalizedEmail] = _MockOtpRecord(
+        code: otpCode,
+        expiresAt: _nowProvider().add(const Duration(minutes: 10)),
+        attempts: 0,
+      );
+    }
+
+    return ApiResponse<ForgotPasswordData>(
+      success: true,
+      message: 'Jika email terdaftar, kode OTP telah dikirim.',
+      rawServerTime: _currentWibIso(),
+      data: const ForgotPasswordData(expiresIn: 600, resendAfter: 60),
+    );
+  }
+
+  Future<ApiResponse<void>> _mockResetPassword({
+    required String email,
+    required String otp,
+    required String password,
+    required String passwordConfirmation,
+    String? mockScenarioOverride,
+  }) async {
+    final normalizedEmail = email.trim().toLowerCase();
+    final trimmedOtp = otp.trim();
+    final fields = <String, String>{};
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
+      fields['email'] = 'Email wajib diisi dengan format yang valid.';
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(trimmedOtp)) {
+      fields['otp'] = 'OTP wajib berupa 6 digit angka.';
+    }
+    if (password.length < 8) {
+      fields['password'] = 'Password minimal 8 karakter.';
+    } else if (password != passwordConfirmation) {
+      fields['password'] = 'Konfirmasi password tidak cocok.';
+    }
+    if (fields.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Data reset password belum valid.',
+        details: fields,
+      );
+    }
+
+    final scenario = (mockScenarioOverride ?? config.mockScenario)
+        ?.trim()
+        .toUpperCase();
+    if (scenario == 'TOO_MANY_REQUESTS') {
+      throw const ApiException(
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Terlalu banyak percobaan. Coba lagi dalam 45 detik.',
+        details: <String, dynamic>{'retry_after_seconds': 45},
+        retryAfterSeconds: 45,
+      );
+    }
+    if (scenario == 'OTP_INVALID') {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'OTP_INVALID',
+        message:
+            'Kode OTP salah, atau tidak ada OTP aktif untuk email tersebut.',
+      );
+    }
+
+    final record = _mockOtps[normalizedEmail];
+    if (record == null) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'OTP_INVALID',
+        message:
+            'Kode OTP salah, atau tidak ada OTP aktif untuk email tersebut.',
+      );
+    }
+    if (record.attempts >= 5) {
+      _mockOtps.remove(normalizedEmail);
+      throw const ApiException(
+        statusCode: 422,
+        code: 'OTP_ATTEMPTS_EXCEEDED',
+        message: 'Kode OTP salah 5 kali. Minta kode baru.',
+      );
+    }
+    if (_nowProvider().isAfter(record.expiresAt)) {
+      _mockOtps.remove(normalizedEmail);
+      throw const ApiException(
+        statusCode: 422,
+        code: 'OTP_EXPIRED',
+        message: 'Kode OTP sudah kedaluwarsa. Minta kode baru.',
+      );
+    }
+    if (record.code != trimmedOtp) {
+      final nextAttempts = record.attempts + 1;
+      if (nextAttempts >= 5) {
+        _mockOtps.remove(normalizedEmail);
+        throw const ApiException(
+          statusCode: 422,
+          code: 'OTP_ATTEMPTS_EXCEEDED',
+          message: 'Kode OTP salah 5 kali. Minta kode baru.',
+        );
+      }
+      _mockOtps[normalizedEmail] = record.copyWith(attempts: nextAttempts);
+      throw ApiException(
+        statusCode: 422,
+        code: 'OTP_INVALID',
+        message: 'Kode OTP salah.',
+        details: <String, dynamic>{'remaining_attempts': 5 - nextAttempts},
+      );
+    }
+
+    final userIndex = _mockUsers.indexWhere(
+      (entry) => entry.user.email.toLowerCase() == normalizedEmail,
+    );
+    if (userIndex == -1) {
+      _mockOtps.remove(normalizedEmail);
+      throw const ApiException(
+        statusCode: 422,
+        code: 'OTP_INVALID',
+        message:
+            'Kode OTP salah, atau tidak ada OTP aktif untuk email tersebut.',
+      );
+    }
+
+    final userId = _mockUsers[userIndex].user.id;
+    _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(password: password);
+    _mockTokens.removeWhere((_, id) => id == userId);
+    _mockOtps.remove(normalizedEmail);
+
+    return ApiResponse<void>(
+      success: true,
+      message: 'Password berhasil direset. Silakan login ulang.',
+      rawServerTime: _currentWibIso(),
+      data: null,
+    );
+  }
+
+  Future<ApiResponse<UserModel>> _mockUpdateProfile({
+    required String token,
+    required String name,
+    required String email,
+    required String phoneNumber,
+  }) async {
+    final current = _requireMockCustomerUser(token);
+    final userIndex = _mockUsers.indexWhere((u) => u.user.id == current.id);
+    final trimmedName = name.trim();
+    final normalizedEmail = email.trim().toLowerCase();
+    final cleanedPhone = phoneNumber.trim().replaceAll(RegExp(r'[\s\-]'), '');
+
+    final fields = <String, String>{};
+    if (trimmedName.isEmpty) {
+      fields['name'] = 'Nama wajib diisi.';
+    } else if (trimmedName.length > 100) {
+      fields['name'] = 'Nama maksimal 100 karakter.';
+    }
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(normalizedEmail)) {
+      fields['email'] = 'Email wajib diisi dengan format yang valid.';
+    } else {
+      final duplicate = _mockUsers.any(
+        (u) =>
+            u.user.id != current.id &&
+            u.user.email.toLowerCase() == normalizedEmail,
+      );
+      if (duplicate) {
+        fields['email'] = 'Email sudah dipakai akun lain.';
+      }
+    }
+    if (cleanedPhone.isEmpty) {
+      fields['phone_number'] = 'Nomor HP wajib diisi untuk pelanggan.';
+    } else if (!RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{6,11}$')
+        .hasMatch(cleanedPhone)) {
+      fields['phone_number'] =
+          'Format nomor HP tidak valid (contoh: 081234567890).';
+    }
+    if (fields.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Perubahan profil belum valid.',
+        details: fields,
+      );
+    }
+
+    final updated = _mockUsers[userIndex].user.copyWith(
+          name: trimmedName,
+          email: normalizedEmail,
+          phoneNumber: cleanedPhone,
+        );
+    _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(user: updated);
+
+    return ApiResponse<UserModel>(
+      success: true,
+      message: 'Profil berhasil diperbarui',
+      rawServerTime: _currentWibIso(),
+      data: updated,
+    );
+  }
+
+  Future<ApiResponse<UserModel>> _mockUploadProfilePhoto({
+    required String token,
+    required Uint8List bytes,
+    required String filename,
+    String? mockScenarioOverride,
+  }) async {
+    final current = _requireMockCustomerUser(token);
+    final userIndex = _mockUsers.indexWhere((u) => u.user.id == current.id);
+    final scenario = (mockScenarioOverride ?? config.mockScenario)
+        ?.trim()
+        .toUpperCase();
+    if (scenario == 'TOO_MANY_REQUESTS') {
+      throw const ApiException(
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Terlalu banyak percobaan. Coba lagi dalam 45 detik.',
+        details: <String, dynamic>{'retry_after_seconds': 45},
+        retryAfterSeconds: 45,
+      );
+    }
+    final ext = filename.split('.').last.toLowerCase();
+    if (!const <String>{'jpg', 'jpeg', 'png', 'webp'}.contains(ext)) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Format harus jpg, jpeg, png, atau webp.',
+        details: <String, dynamic>{
+          'photo': 'Format harus jpg, jpeg, png, atau webp.',
+        },
+      );
+    }
+    if (bytes.length > 2 * 1024 * 1024) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Ukuran maksimal 2 MB.',
+        details: <String, dynamic>{'photo': 'Ukuran maksimal 2 MB.'},
+      );
+    }
+
+    final updated = _mockUsers[userIndex].user.copyWith(
+          profilePhotoUrl:
+              'https://placehold.co/400x400/png?text=${Uri.encodeComponent(current.name)}',
+        );
+    _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(user: updated);
+
+    return ApiResponse<UserModel>(
+      success: true,
+      message: 'Foto profil berhasil diperbarui',
+      rawServerTime: _currentWibIso(),
+      data: updated,
+    );
+  }
+
+  Future<ApiResponse<UserModel>> _mockDeleteProfilePhoto(String token) async {
+    final current = _requireMockCustomerUser(token);
+    final userIndex = _mockUsers.indexWhere((u) => u.user.id == current.id);
+    final updated = _mockUsers[userIndex].user.copyWith(
+          clearProfilePhotoUrl: true,
+        );
+    _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(user: updated);
+
+    return ApiResponse<UserModel>(
+      success: true,
+      message: 'Foto profil berhasil dihapus',
+      rawServerTime: _currentWibIso(),
+      data: updated,
+    );
+  }
+
+  Future<ApiResponse<void>> _mockChangePassword({
+    required String token,
+    required String currentPassword,
+    required String password,
+    required String passwordConfirmation,
+    String? mockScenarioOverride,
+  }) async {
+    final current = _requireMockCustomerUser(token);
+    final userIndex = _mockUsers.indexWhere((u) => u.user.id == current.id);
+    final scenario = (mockScenarioOverride ?? config.mockScenario)
+        ?.trim()
+        .toUpperCase();
+    if (scenario == 'TOO_MANY_REQUESTS') {
+      throw const ApiException(
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Terlalu banyak percobaan. Coba lagi dalam 45 detik.',
+        details: <String, dynamic>{'retry_after_seconds': 45},
+        retryAfterSeconds: 45,
+      );
+    }
+
+    final fields = <String, String>{};
+    if (currentPassword.isEmpty) {
+      fields['current_password'] = 'Password lama wajib diisi.';
+    }
+    if (password.length < 8) {
+      fields['password'] = 'Password minimal 8 karakter.';
+    } else if (password != passwordConfirmation) {
+      fields['password'] = 'Konfirmasi password tidak cocok.';
+    } else if (password == currentPassword) {
+      fields['password'] = 'Password baru harus berbeda dari password lama.';
+    }
+    if (fields.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Perubahan password belum valid.',
+        details: fields,
+      );
+    }
+
+    if (_mockUsers[userIndex].password != currentPassword) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'CURRENT_PASSWORD_INVALID',
+        message: 'Password lama salah.',
+      );
+    }
+
+    _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(password: password);
+    // Revoke all other tokens while keeping the current active token valid.
+    _mockTokens.removeWhere((key, id) => id == current.id && key != token);
+
+    return ApiResponse<void>(
+      success: true,
+      message: 'Password berhasil diperbarui',
+      rawServerTime: _currentWibIso(),
+      data: null,
+    );
+  }
 
   String _generateUniqueMockPickupCode(String pickupDate) {
     final usedToday = _mockOrders

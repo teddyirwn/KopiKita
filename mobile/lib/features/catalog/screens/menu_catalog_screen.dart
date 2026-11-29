@@ -28,6 +28,7 @@ class MenuCatalogScreen extends StatefulWidget {
     required this.cartController,
     required this.orderController,
     this.onAddMenu,
+    this.onOpenAccountSettings,
   });
 
   final AuthController authController;
@@ -35,6 +36,7 @@ class MenuCatalogScreen extends StatefulWidget {
   final CartController cartController;
   final OrderController orderController;
   final ValueChanged<MenuModel>? onAddMenu;
+  final VoidCallback? onOpenAccountSettings;
 
   @override
   State<MenuCatalogScreen> createState() => _MenuCatalogScreenState();
@@ -103,6 +105,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
           cartController: widget.cartController,
           orderController: widget.orderController,
           fallbackOutlet: fallbackOutlet,
+          onOpenAccountSettings: widget.onOpenAccountSettings,
         ),
       ),
     );

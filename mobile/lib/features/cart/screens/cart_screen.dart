@@ -28,6 +28,7 @@ class CartScreen extends StatefulWidget {
     this.fallbackOutlet,
     this.openedFromHome = false,
     this.onCheckoutPressed,
+    this.onOpenAccountSettings,
   });
 
   final AuthController authController;
@@ -37,6 +38,7 @@ class CartScreen extends StatefulWidget {
   final OutletModel? fallbackOutlet;
   final bool openedFromHome;
   final VoidCallback? onCheckoutPressed;
+  final VoidCallback? onOpenAccountSettings;
 
   @override
   State<CartScreen> createState() => _CartScreenState();
@@ -407,6 +409,7 @@ class _CartScreenState extends State<CartScreen> {
             error: checkoutError,
             onDismiss: widget.orderController.clearCheckoutError,
             onRetry: checkoutError.isRetryable ? _handleCheckout : null,
+            onOpenAccountSettings: widget.onOpenAccountSettings,
           ),
           const SizedBox(height: 12),
         ],

@@ -115,6 +115,36 @@ void main() {
         config.resolveMediaUrl('storage/menus/mn-02.jpg'),
         'http://localhost:4010/storage/menus/mn-02.jpg',
       );
+
+      final emulatorConfig = AppConfig(apiBaseUrl: 'http://10.0.2.2:8000/api/v1');
+      expect(
+        emulatorConfig.resolveMediaUrl('http://localhost/storage/menus/mn-01.jpg'),
+        'http://10.0.2.2:8000/storage/menus/mn-01.jpg',
+      );
+
+      final lanConfig = AppConfig(apiBaseUrl: 'http://192.168.1.10:8000/api/v1');
+      expect(
+        lanConfig.resolveMediaUrl(
+          'http://127.0.0.1:8000/storage/profile-photos/a.png',
+        ),
+        'http://192.168.1.10:8000/storage/profile-photos/a.png',
+      );
+
+      final localhostPortConfig = AppConfig(
+        apiBaseUrl: 'http://localhost:8000/api/v1',
+      );
+      expect(
+        localhostPortConfig.resolveMediaUrl(
+          'http://localhost/storage/menus/mn-01.jpg',
+        ),
+        'http://localhost:8000/storage/menus/mn-01.jpg',
+      );
+      expect(
+        emulatorConfig.resolveMediaUrl(
+          'https://cdn.kopikita.test/menus/mn-01.jpg',
+        ),
+        'https://cdn.kopikita.test/menus/mn-01.jpg',
+      );
     });
 
     test('OutletModel parses full/partial JSON and preserves metadata on merge',
