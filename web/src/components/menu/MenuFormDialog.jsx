@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Image as ImageIcon, TriangleAlert } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 
 const initialForm = (menu, defaultCode) =>
   menu
@@ -244,19 +244,11 @@ const MenuFormBody = ({
                 className="mt-2 aspect-video w-full rounded-field border border-base-300 object-cover"
                 onError={() => setBrokenImage(true)}
               />
-            ) : (
-              <p className="mt-2 flex items-center gap-1 text-xs text-base-content/50">
-                <ImageIcon aria-hidden="true" size={14} />
-                {previewUrl
-                  ? "Gambar lama tidak dapat ditampilkan."
-                  : "Tanpa gambar — kartu menu memakai ikon placeholder."}
-              </p>
-            )}
-            {menu && (
+            ) : previewUrl ? (
               <p className="mt-1 text-xs text-base-content/50">
-                Biarkan kosong untuk mempertahankan gambar lama.
+                Gambar lama tidak dapat ditampilkan.
               </p>
-            )}
+            ) : null}
           </div>
 
           {/* BR-05: harga pesanan lama tidak boleh berubah. */}
