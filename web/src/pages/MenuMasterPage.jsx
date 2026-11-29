@@ -3,6 +3,7 @@ import { Coffee, Pencil, Plus, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import MenuDeleteDialog from "../components/menu/MenuDeleteDialog";
 import MenuFormDialog from "../components/menu/MenuFormDialog";
+import { TableSkeleton } from "../components/Skeleton";
 import { randomMenuCode, filterMenus } from "../store/menuSelectors";
 import OutletPicker from "../components/OutletPicker";
 import { useMenuStore } from "../store/menuStore";
@@ -70,6 +71,9 @@ const MenuMasterPage = () => {
     }
   };
 
+  const loading = !error && (!outletId || status === "idle");
+  const showSkeleton = loading && menus.length === 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
@@ -114,15 +118,16 @@ const MenuMasterPage = () => {
         </p>
       )}
 
-      {!outletId && !error && (
-        <p className="alert alert-warning text-sm">Memuat data outlet…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat master menu…
+        </p>
       )}
 
-      {outletId && status === "idle" && !error && (
-        <p className="text-sm text-base-content/60">Memuat master menu…</p>
-      )}
-
-      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <div
+        aria-busy={loading}
+        className="overflow-x-auto rounded-box border border-base-300 bg-base-100"
+      >
         <table className="table">
           <thead>
             <tr>
@@ -141,7 +146,9 @@ const MenuMasterPage = () => {
             </tr>
           </thead>
           <tbody>
-            {filtered.length === 0 && status !== "idle" && (
+            {showSkeleton && <TableSkeleton columns={4} />}
+
+            {!loading && filtered.length === 0 && (
               <tr>
                 <td
                   colSpan={4}
@@ -152,7 +159,7 @@ const MenuMasterPage = () => {
               </tr>
             )}
 
-            {filtered.map((menu) => {
+            {!showSkeleton && filtered.map((menu) => {
               const busy = pendingMenuId === menu.id;
 
               return (

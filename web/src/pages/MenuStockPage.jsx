@@ -3,6 +3,7 @@ import { Coffee, LoaderCircle, Search } from "lucide-react";
 import toast from "react-hot-toast";
 import { filterMenus } from "../store/menuSelectors";
 import OutletPicker from "../components/OutletPicker";
+import Skeleton from "../components/Skeleton";
 import { useMenuStore } from "../store/menuStore";
 import { useOrderStore } from "../store/orderStore";
 import { formatRupiah } from "../utils/format";
@@ -10,6 +11,7 @@ import { formatRupiah } from "../utils/format";
 // FR-W04 / BR-04: toggle 1-klik Tersedia/Habis per menu untuk outlet aktif.
 const MenuStockPage = () => {
   const outletId = useOrderStore((state) => state.outletId);
+  const isBarista = useOrderStore((state) => state.isBarista);
 
   const menus = useMenuStore((state) => state.menus);
   const categories = useMenuStore((state) => state.categories);
@@ -48,6 +50,13 @@ const MenuStockPage = () => {
       );
     }
   };
+
+  const loading =
+    !error &&
+    (isBarista
+      ? Boolean(outletId) && status === "idle"
+      : !outletId || status === "idle");
+  const showSkeleton = loading && menus.length === 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -108,20 +117,43 @@ const MenuStockPage = () => {
         </div>
       )}
 
-      {!outletId && !error && (
-        <p className="alert alert-warning text-sm">Memuat data outlet…</p>
+      {!outletId && !error && isBarista && (
+        <p className="alert alert-warning text-sm">
+          Akun barista ini belum ditugaskan ke outlet. Hubungi admin.
+        </p>
       )}
 
-      {outletId && status === "idle" && !error && (
-        <p className="text-sm text-base-content/60">Memuat katalog menu…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat katalog menu…
+        </p>
       )}
 
-      {outletId && status !== "idle" && !error && filtered.length === 0 && (
+      {!loading && !error && filtered.length === 0 && (
         <p className="alert text-sm">Tidak ada menu yang cocok.</p>
       )}
 
-      <ul className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {filtered.map((menu) => {
+      <ul
+        aria-busy={loading}
+        className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3"
+      >
+        {showSkeleton &&
+          Array.from({ length: 6 }, (_, index) => (
+            <li
+              key={index}
+              aria-hidden="true"
+              className="flex min-w-0 items-center gap-3 rounded-box border border-base-300 bg-base-100 p-3"
+            >
+              <Skeleton className="size-12 shrink-0 rounded-field" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <Skeleton className="h-5 w-10 shrink-0 rounded-full" />
+            </li>
+          ))}
+
+        {!showSkeleton && filtered.map((menu) => {
           const busy = pendingMenuId === menu.id;
 
           return (

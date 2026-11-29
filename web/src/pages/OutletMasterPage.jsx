@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import Pagination from "../components/Pagination";
+import { TableSkeleton } from "../components/Skeleton";
 import { useOutletStore } from "../store/outletStore";
 import { randomCode } from "../utils/code";
 
@@ -243,6 +244,10 @@ const OutletMasterPage = () => {
     }
   };
 
+  const loading = !error && (status === "idle" || status === "loading");
+  const showSkeleton = loading && outlets.length === 0;
+  const refreshing = status === "loading" && outlets.length > 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 sm:justify-between">
@@ -274,11 +279,18 @@ const OutletMasterPage = () => {
 
       {error && <p role="alert" className="alert alert-error text-sm">{error}</p>}
 
-      {(status === "idle" || status === "loading") && !error && (
-        <p className="text-sm text-base-content/60">Memuat daftar outlet…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat daftar outlet…
+        </p>
       )}
 
-      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <div
+        aria-busy={loading}
+        className={`overflow-x-auto rounded-box border border-base-300 bg-base-100 ${
+          refreshing ? "opacity-60" : ""
+        }`}
+      >
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
@@ -290,7 +302,9 @@ const OutletMasterPage = () => {
             </tr>
           </thead>
           <tbody>
-            {status !== "idle" && outlets.length === 0 && (
+            {showSkeleton && <TableSkeleton columns={5} />}
+
+            {!loading && outlets.length === 0 && (
               <tr>
                 <td colSpan={5} className="py-6 text-center text-sm text-base-content/50">
                   Tidak ada outlet yang cocok.
@@ -298,7 +312,7 @@ const OutletMasterPage = () => {
               </tr>
             )}
 
-            {outlets.map((outlet) => {
+            {!showSkeleton && outlets.map((outlet) => {
               const busy = pendingId === outlet.id;
               return (
                 <tr key={outlet.id}>

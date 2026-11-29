@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pencil, Plus, Search, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import Pagination from "../components/Pagination";
+import { TableSkeleton } from "../components/Skeleton";
 import { useOrderStore } from "../store/orderStore";
 import { useUserStore } from "../store/userStore";
 
@@ -246,6 +247,11 @@ const UserMasterPage = () => {
     }
   };
 
+  const loading = !error && (status === "idle" || status === "loading");
+  const showSkeleton = loading && users.length === 0;
+  const refreshing = status === "loading" && users.length > 0;
+  const columns = isBarista ? 6 : 4;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -335,11 +341,18 @@ const UserMasterPage = () => {
 
       {error && <p role="alert" className="alert alert-error text-sm">{error}</p>}
 
-      {(status === "idle" || status === "loading") && !error && (
-        <p className="text-sm text-base-content/60">Memuat daftar pengguna…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat daftar pengguna…
+        </p>
       )}
 
-      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <div
+        aria-busy={loading}
+        className={`overflow-x-auto rounded-box border border-base-300 bg-base-100 ${
+          refreshing ? "opacity-60" : ""
+        }`}
+      >
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
@@ -352,10 +365,12 @@ const UserMasterPage = () => {
             </tr>
           </thead>
           <tbody>
-            {status !== "idle" && users.length === 0 && (
+            {showSkeleton && <TableSkeleton columns={columns} />}
+
+            {!loading && users.length === 0 && (
               <tr>
                 <td
-                  colSpan={isBarista ? 6 : 4}
+                  colSpan={columns}
                   className="py-6 text-center text-sm text-base-content/50"
                 >
                   Tidak ada {isBarista ? "barista" : "pelanggan"} yang cocok.
@@ -363,7 +378,7 @@ const UserMasterPage = () => {
               </tr>
             )}
 
-            {users.map((user) => {
+            {!showSkeleton && users.map((user) => {
               const busy = pendingId === user.id;
               return (
                 <tr key={user.id}>

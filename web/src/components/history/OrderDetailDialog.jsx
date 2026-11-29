@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { X } from "lucide-react";
+import Skeleton from "../Skeleton";
 import { useHistoryStore } from "../../store/historyStore";
 import { formatDate, formatDateTime, formatRupiah } from "../../utils/format";
 import { STATUS_BADGE, STATUS_LABEL } from "../../utils/orderStatus";
@@ -69,9 +70,34 @@ const OrderDetailDialog = ({ orderId, onClose }) => {
         </div>
 
         {status === "loading" && (
-          <p className="mt-4 text-sm text-base-content/60">
-            Memuat detail pesanan…
-          </p>
+          <div className="mt-4 space-y-4" aria-busy="true">
+            <p role="status" className="sr-only">
+              Memuat detail pesanan…
+            </p>
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index}>
+                  <Skeleton className="h-3 w-24" />
+                  <Skeleton className="mt-1 h-4 w-32" />
+                </div>
+              ))}
+            </dl>
+            <div className="divide-y divide-base-200 rounded-box border border-base-300">
+              {Array.from({ length: 3 }, (_, index) => (
+                <div
+                  key={index}
+                  className="flex items-center justify-between gap-2 px-3 py-2"
+                >
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+            <div className="flex justify-between border-t border-base-300 pt-2">
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+          </div>
         )}
 
         {error && (

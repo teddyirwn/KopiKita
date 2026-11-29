@@ -57,6 +57,10 @@ const QueueBoardPage = () => {
     [orders, query],
   );
 
+  const loadingQueue = Boolean(outletId) && status === "idle" && !error;
+  const loadingOutlets = !outletId && !isBarista && !error;
+  const loading = loadingQueue || loadingOutlets;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -112,16 +116,16 @@ const QueueBoardPage = () => {
         </p>
       )}
 
-      {!outletId && !error && (
+      {!outletId && !error && isBarista && (
         <p className="alert alert-warning text-sm">
-          {isBarista
-            ? "Akun barista ini belum ditugaskan ke outlet. Hubungi admin."
-            : "Memuat data outlet…"}
+          Akun barista ini belum ditugaskan ke outlet. Hubungi admin.
         </p>
       )}
 
-      {outletId && status === "idle" && (
-        <p className="text-sm text-base-content/60">Memuat antrean…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat antrean…
+        </p>
       )}
 
       {view === "queue" ? (
@@ -130,17 +134,20 @@ const QueueBoardPage = () => {
             title="Menunggu"
             badge="badge-warning"
             orders={groups.menunggu}
+            loading={loading}
             emptyText="Belum ada pesanan masuk."
           />
           <OrderColumn
             title="Diproses"
             badge="badge-secondary"
             orders={groups.diproses}
+            loading={loading}
           />
           <OrderColumn
             title="Siap Diambil"
             badge="badge-success"
             orders={groups.siapDiambil}
+            loading={loading}
           />
         </div>
       ) : (
@@ -148,6 +155,7 @@ const QueueBoardPage = () => {
           title="Riwayat Hari Ini"
           badge="badge-neutral"
           orders={groups.history}
+          loading={loading}
           emptyText="Belum ada riwayat hari ini."
         />
       )}

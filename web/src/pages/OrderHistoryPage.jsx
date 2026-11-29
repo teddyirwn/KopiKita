@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import OrderDetailDialog from "../components/history/OrderDetailDialog";
 import OrderFilterDialog from "../components/history/OrderFilterDialog";
 import Pagination from "../components/Pagination";
+import { TableSkeleton } from "../components/Skeleton";
 import { useAuthStore } from "../store/authStore";
 import {
   buildHistoryParams,
@@ -72,6 +73,10 @@ const OrderHistoryPage = () => {
     setSearchParams(new URLSearchParams(), { replace: true });
   };
 
+  const loading = !error && (status === "idle" || status === "loading");
+  const showSkeleton = loading && orders.length === 0;
+  const refreshing = status === "loading" && orders.length > 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-end gap-2 sm:justify-between">
@@ -122,11 +127,18 @@ const OrderHistoryPage = () => {
         </p>
       )}
 
-      {(status === "idle" || status === "loading") && !error && (
-        <p className="text-sm text-base-content/60">Memuat riwayat pesanan…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat riwayat pesanan…
+        </p>
       )}
 
-      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <div
+        aria-busy={loading}
+        className={`overflow-x-auto rounded-box border border-base-300 bg-base-100 ${
+          refreshing ? "opacity-60" : ""
+        }`}
+      >
         <table className="table whitespace-nowrap">
           <thead>
             <tr>
@@ -139,7 +151,9 @@ const OrderHistoryPage = () => {
             </tr>
           </thead>
           <tbody>
-            {status === "ready" && orders.length === 0 && (
+            {showSkeleton && <TableSkeleton columns={6} />}
+
+            {!loading && orders.length === 0 && (
               <tr>
                 <td
                   colSpan={6}
@@ -150,7 +164,7 @@ const OrderHistoryPage = () => {
               </tr>
             )}
 
-            {orders.map((order) => (
+            {!showSkeleton && orders.map((order) => (
               <tr
                 key={order.id}
                 tabIndex={0}
