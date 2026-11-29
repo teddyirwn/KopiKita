@@ -21,6 +21,7 @@ import {
   Utensils,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { TableSkeleton } from "../components/Skeleton";
 import { useCategoryStore } from "../store/categoryStore";
 import { useOrderStore } from "../store/orderStore";
 
@@ -293,6 +294,10 @@ const CategoryMasterPage = () => {
     }
   };
 
+  const loading = !error && (status === "idle" || status === "loading");
+  const showSkeleton = loading && categories.length === 0;
+  const refreshing = status === "loading" && categories.length > 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-2 sm:justify-between">
@@ -325,11 +330,18 @@ const CategoryMasterPage = () => {
 
       {error && <p role="alert" className="alert alert-error text-sm">{error}</p>}
 
-      {(status === "idle" || status === "loading") && !error && (
-        <p className="text-sm text-base-content/60">Memuat kategori…</p>
+      {loading && (
+        <p role="status" className="sr-only">
+          Memuat kategori…
+        </p>
       )}
 
-      <div className="overflow-x-auto rounded-box border border-base-300 bg-base-100">
+      <div
+        aria-busy={loading}
+        className={`overflow-x-auto rounded-box border border-base-300 bg-base-100 ${
+          refreshing ? "opacity-60" : ""
+        }`}
+      >
         <table className="table">
           <thead>
             <tr>
@@ -340,7 +352,9 @@ const CategoryMasterPage = () => {
             </tr>
           </thead>
           <tbody>
-            {status !== "idle" && categories.length === 0 && (
+            {showSkeleton && <TableSkeleton columns={4} />}
+
+            {!loading && categories.length === 0 && (
               <tr>
                 <td colSpan={4} className="py-6 text-center text-sm text-base-content/50">
                   Belum ada kategori.
@@ -348,7 +362,7 @@ const CategoryMasterPage = () => {
               </tr>
             )}
 
-            {orderCategories(categories).map((category, index) => {
+            {!showSkeleton && orderCategories(categories).map((category, index) => {
               const busy = pendingId === category.id;
               const Icon = CATEGORY_ICONS[category.icon]?.Icon;
               return (
