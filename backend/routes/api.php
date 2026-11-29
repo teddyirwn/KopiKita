@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\Admin\OutletController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PasswordResetController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -45,6 +46,10 @@ Route::prefix('v1')->group(function () {
             Route::post('/orders', [OrderController::class, 'store']);
             Route::get('/orders/{orderId}', [OrderController::class, 'show']);
             Route::post('/orders/{orderId}/cancel', [OrderController::class, 'cancel']);
+
+            // API-12: manajemen FCM device token (khusus customer)
+            Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
+            Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
         });
 
         // Grup Operasional Web (barista & admin)
