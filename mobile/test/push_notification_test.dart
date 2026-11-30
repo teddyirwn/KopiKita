@@ -10,12 +10,18 @@ import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/core/network/api_exception.dart';
 import 'package:mobile/core/storage/token_storage.dart';
+import 'package:mobile/core/theme/kopikita_theme.dart';
 import 'package:mobile/features/auth/controllers/auth_controller.dart';
 import 'package:mobile/features/notifications/controllers/push_notification_controller.dart';
 import 'package:mobile/features/notifications/data/device_token_repository.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/models/device_token_model.dart';
 import 'package:mobile/features/notifications/models/push_notification_payload.dart';
+import 'package:mobile/features/orders/controllers/order_controller.dart';
+import 'package:mobile/features/orders/data/order_repository.dart';
+import 'package:mobile/features/orders/models/order_status.dart';
+import 'package:mobile/features/orders/screens/order_ticket_screen.dart';
+import 'package:mobile/main.dart';
 
 class FakePushGateway implements PushGateway {
   FakePushGateway({
@@ -126,6 +132,10 @@ class FakePushGateway implements PushGateway {
 }
 
 void main() {
+  setUpAll(() {
+    KopiKitaTypography.useRuntimeGoogleFonts = false;
+  });
+
   group('MOB-07 ApiClient & DeviceTokenRepository contract', () {
     test(
       'POST /device-tokens sends Bearer header, trimmed payload, and parses DeviceTokenModel',
@@ -936,6 +946,472 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
         expect(openedOrders, <int>[309]);
+      },
+    );
+  });
+
+  group('MOB-07 KopiKitaApp end-to-end push & deep-link widget tests', () {
+    Future<({
+      AppConfig config,
+      ApiClient apiClient,
+      TokenStorage tokenStorage,
+      AuthController authController,
+      OrderController orderController,
+    })> createAppHarness({
+      bool restoreNow = true,
+      bool loginCustomer = false,
+      http.Client? httpClient,
+      bool useMockApi = true,
+    }) async {
+      final config = AppConfig(useMockApi: useMockApi);
+      final apiClient = ApiClient(config: config, httpClient: httpClient);
+      final tokenStorage = TokenStorage(useMemoryOnly: true);
+      final authController = AuthController(
+        config: config,
+        apiClient: apiClient,
+        tokenStorage: tokenStorage,
+      );
+      final orderController = OrderController(
+        repository: OrderRepository(apiClient: apiClient),
+        tokenProvider: () => authController.token,
+        onUnauthorized: authController.handleUnauthorized,
+        onServerTimeUpdated: authController.updateServerTime,
+      );
+
+      if (restoreNow) {
+        await authController.restoreSession();
+      }
+      if (loginCustomer) {
+        final ok = await authController.login(
+          email: 'customer1@kopikita.test',
+          password: 'password',
+        );
+        expect(ok, isTrue);
+      }
+
+      return (
+        config: config,
+        apiClient: apiClient,
+        tokenStorage: tokenStorage,
+        authController: authController,
+        orderController: orderController,
+      );
+    }
+
+    Future<int> createSampleMockOrder(
+      ApiClient apiClient,
+      String authToken,
+    ) async {
+      final created = await apiClient.createOrder(
+        token: authToken,
+        payload: const <String, dynamic>{
+          'outlet_id': 1,
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{'menu_id': 1, 'quantity': 1},
+          ],
+        },
+      );
+      return created.data.id;
+    }
+
+    testWidgets(
+      'login registers FCM token, logout unregisters before logout, and second account re-registers',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness();
+        final gateway = FakePushGateway(token: 'fcm_e2e_login_logout_token');
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Not registered before login.
+        expect(harness.apiClient.debugMockDeviceTokenOwners, isEmpty);
+        expect(gateway.requestPermissionCalls, 0);
+
+        // Login as customer 1 via UI.
+        await tester.ensureVisible(
+          find.byKey(const Key('login_demo_fill_button')),
+        );
+        await tester.tap(find.byKey(const Key('login_demo_fill_button')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.byKey(const Key('login_submit_button')),
+        );
+        await tester.tap(find.byKey(const Key('login_submit_button')));
+        await tester.pumpAndSettle();
+
+        expect(gateway.requestPermissionCalls, 1);
+        expect(
+          harness
+              .apiClient
+              .debugMockDeviceTokenOwners['fcm_e2e_login_logout_token'],
+          1,
+        );
+
+        // Logout via UI unregisters device token.
+        await tester.tap(find.byKey(const Key('logout_button')));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Masuk ke Akun Pelanggan'), findsOneWidget);
+        expect(
+          harness.apiClient.debugMockDeviceTokenOwners
+              .containsKey('fcm_e2e_login_logout_token'),
+          isFalse,
+        );
+
+        // Register a second account -> automatically registers device token for new account.
+        final registered = await harness.authController.register(
+          name: 'Dewi Lestari',
+          email: 'dewi.lestari@kopikita.test',
+          phoneNumber: '081299887766',
+          password: 'Password123!',
+        );
+        expect(registered, isTrue);
+        await tester.pumpAndSettle();
+
+        expect(
+          harness
+              .apiClient
+              .debugMockDeviceTokenOwners['fcm_e2e_login_logout_token'],
+          harness.authController.currentUser!.id,
+        );
+      },
+    );
+
+    testWidgets(
+      'foreground ORDER_READY and ORDER_CANCELLED show heads-up and refresh OrderController immediately',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness(loginCustomer: true);
+        final gateway = FakePushGateway(token: 'fcm_e2e_foreground_token');
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        final orderId = await createSampleMockOrder(
+          harness.apiClient,
+          harness.authController.token!,
+        );
+        await harness.orderController.loadActiveOrders(forceRefresh: true);
+        expect(
+          harness.orderController.findOrderById(orderId)?.status,
+          OrderStatus.menunggu,
+        );
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Barista marks order SIAP_DIAMBIL and sends foreground FCM push.
+        harness.apiClient.setMockOrderStatus(orderId, OrderStatus.siapDiambil);
+        gateway.emitForegroundMessage(
+          PushNotificationPayload.fromRemoteData(
+            notificationTitle: 'Pesanan Siap Diambil!',
+            notificationBody:
+                'KopiKita Sudirman Plaza · 1× Es Kopi Susu Gula Aren',
+            data: <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': orderId.toString(),
+              'status': 'SIAP_DIAMBIL',
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(gateway.shownHeadsUpNotifications, hasLength(1));
+        expect(
+          harness.orderController.findOrderById(orderId)?.status,
+          OrderStatus.siapDiambil,
+        );
+
+        // Barista cancels another order and sends foreground ORDER_CANCELLED push.
+        final cancelledOrderId = await createSampleMockOrder(
+          harness.apiClient,
+          harness.authController.token!,
+        );
+        await harness.orderController.loadActiveOrders(forceRefresh: true);
+        harness.apiClient.setMockOrderStatus(
+          cancelledOrderId,
+          OrderStatus.dibatalkan,
+          cancelReason: 'Mesin espresso sedang dibersihkan',
+        );
+        gateway.emitForegroundMessage(
+          PushNotificationPayload.fromRemoteData(
+            notificationTitle: 'Pesanan Dibatalkan',
+            notificationBody:
+                'KopiKita Sudirman Plaza: Mesin espresso sedang dibersihkan',
+            data: <String, dynamic>{
+              'type': 'ORDER_CANCELLED',
+              'order_id': cancelledOrderId.toString(),
+              'status': 'DIBATALKAN',
+              'cancel_reason': 'Mesin espresso sedang dibersihkan',
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(gateway.shownHeadsUpNotifications, hasLength(2));
+        expect(
+          harness.orderController.findOrderById(cancelledOrderId)?.status,
+          OrderStatus.dibatalkan,
+        );
+      },
+    );
+
+    testWidgets(
+      'foreground local tap & background tap open OrderTicketScreen and avoid duplicate routes when already open',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness(loginCustomer: true);
+        final gateway = FakePushGateway(token: 'fcm_e2e_deeplink_token');
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        final orderId = await createSampleMockOrder(
+          harness.apiClient,
+          harness.authController.token!,
+        );
+        harness.apiClient.setMockOrderStatus(orderId, OrderStatus.siapDiambil);
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Foreground message displays heads-up banner; tapping local notification
+        // round-trips local JSON payload and opens OrderTicketScreen.
+        final foregroundPayload = PushNotificationPayload.fromRemoteData(
+          notificationTitle: 'Pesanan Siap Diambil!',
+          notificationBody:
+              'KopiKita Sudirman Plaza · 1× Es Kopi Susu Gula Aren',
+          data: <String, dynamic>{
+            'type': 'ORDER_READY',
+            'order_id': orderId.toString(),
+            'status': 'SIAP_DIAMBIL',
+          },
+        );
+        gateway.emitForegroundMessage(foregroundPayload);
+        await tester.pumpAndSettle();
+        expect(gateway.shownHeadsUpNotifications, hasLength(1));
+
+        final localTappedPayload = PushNotificationPayload.fromLocalPayloadJson(
+          gateway.shownHeadsUpNotifications.single.toLocalPayloadJson(),
+        )!;
+        gateway.emitNotificationTap(localTappedPayload);
+        await tester.pumpAndSettle();
+        expect(find.byType(OrderTicketScreen), findsOneWidget);
+        expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
+
+        // Background tap (onMessageOpenedApp) for the same order_id while already
+        // on top refreshes detail without pushing a duplicate route.
+        harness.apiClient.setMockOrderStatus(orderId, OrderStatus.selesai);
+        gateway.emitNotificationTap(
+          PushNotificationPayload.fromRemoteData(
+            data: <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': orderId.toString(),
+              'status': 'SELESAI',
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OrderTicketScreen), findsOneWidget);
+        expect(
+          harness.orderController.findOrderById(orderId)?.status,
+          OrderStatus.selesai,
+        );
+
+        // Single back tap returns directly to OutletSelectionScreen (no stacked duplicate).
+        await tester.ensureVisible(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.tap(
+          find.byKey(const Key('order_ticket_back_to_catalog_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(OrderTicketScreen), findsNothing);
+        expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
+
+        // Background tap from home screen opens OrderTicketScreen directly.
+        gateway.emitNotificationTap(
+          PushNotificationPayload.fromRemoteData(
+            data: <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': orderId.toString(),
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(OrderTicketScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'terminated cold-start initial notification waits for restoreSession and opens OrderTicketScreen when authenticated',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness(restoreNow: false);
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        // Persist an existing customer session in TokenStorage before cold start.
+        final loginResponse = await harness.apiClient.login(
+          email: 'customer1@kopikita.test',
+          password: 'password',
+        );
+        await harness.tokenStorage.saveSession(
+          token: loginResponse.data.token,
+          user: loginResponse.data.user,
+        );
+        final orderId = await createSampleMockOrder(
+          harness.apiClient,
+          loginResponse.data.token,
+        );
+        harness.apiClient.setMockOrderStatus(orderId, OrderStatus.siapDiambil);
+
+        final gateway = FakePushGateway(
+          token: 'fcm_e2e_cold_start_auth_token',
+          initialNotification: PushNotificationPayload.fromRemoteData(
+            data: <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': orderId.toString(),
+            },
+          ),
+        );
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pump();
+
+        // Still initializing splash -> OrderTicketScreen not pushed yet.
+        expect(find.text('Memuat sesi KopiKita...'), findsOneWidget);
+        expect(find.byType(OrderTicketScreen), findsNothing);
+
+        // Session restores -> syncs token and opens OrderTicketScreen.
+        await harness.authController.restoreSession();
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OrderTicketScreen), findsOneWidget);
+        expect(
+          harness
+              .apiClient
+              .debugMockDeviceTokenOwners['fcm_e2e_cold_start_auth_token'],
+          loginResponse.data.user.id,
+        );
+      },
+    );
+
+    testWidgets(
+      'terminated cold-start initial notification clears pending deep-link when unauthenticated',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness(restoreNow: false);
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        final gateway = FakePushGateway(
+          token: 'fcm_e2e_cold_start_guest_token',
+          initialNotification: PushNotificationPayload.fromRemoteData(
+            data: const <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': '999',
+            },
+          ),
+        );
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pump();
+
+        // Restore finishes unauthenticated -> stays on LoginScreen and clears pending deep-link.
+        await harness.authController.restoreSession();
+        await tester.pumpAndSettle();
+
+        expect(find.text('Masuk ke Akun Pelanggan'), findsOneWidget);
+        expect(find.byType(OrderTicketScreen), findsNothing);
+
+        // Logging in later must NOT open the stale ticket from before login.
+        final ok = await harness.authController.login(
+          email: 'customer1@kopikita.test',
+          password: 'password',
+        );
+        expect(ok, isTrue);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
+        expect(find.byType(OrderTicketScreen), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'deep-link shows fallback SnackBar without crashing when fetchOrderDetail fails',
+      (WidgetTester tester) async {
+        final harness = await createAppHarness(loginCustomer: true);
+        final gateway = FakePushGateway(token: 'fcm_e2e_missing_order_token');
+        addTearDown(() {
+          harness.orderController.dispose();
+          harness.authController.dispose();
+        });
+
+        await tester.pumpWidget(
+          KopiKitaApp(
+            authController: harness.authController,
+            orderController: harness.orderController,
+            pushGateway: gateway,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Order ID 99999 does not exist in mock store -> fetchOrderDetail returns null.
+        gateway.emitNotificationTap(
+          PushNotificationPayload.fromRemoteData(
+            data: const <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': '99999',
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(OrderTicketScreen), findsNothing);
+        expect(
+          find.text(
+            'Gagal membuka detail pesanan. Tarik untuk menyegarkan daftar pesanan.',
+          ),
+          findsOneWidget,
+        );
       },
     );
   });

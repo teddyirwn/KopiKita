@@ -228,6 +228,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
     _cancelPollingTimer();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: OrderTicketScreen.routeSettings(order.id),
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
           orderController: widget.orderController,

@@ -183,6 +183,7 @@ class _CartScreenState extends State<CartScreen> {
     if (createdOrder != null && mounted) {
       await Navigator.of(context).pushReplacement(
         MaterialPageRoute<void>(
+          settings: OrderTicketScreen.routeSettings(createdOrder.id),
           builder: (_) => OrderTicketScreen(
             authController: widget.authController,
             orderController: widget.orderController,
