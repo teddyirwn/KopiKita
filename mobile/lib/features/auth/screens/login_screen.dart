@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../controllers/auth_controller.dart';
@@ -132,8 +132,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 .toggleThemeMode(platformBrightness),
                             icon: Icon(
                               isDark
-                                  ? PhosphorIconsRegular.sun
-                                  : PhosphorIconsRegular.moon,
+                                  ? LucideIcons.sun
+                                  : LucideIcons.moon,
                               size: 22,
                             ),
                           ),
@@ -151,7 +151,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             child: ExcludeSemantics(
                               child: Icon(
-                                PhosphorIconsBold.coffee,
+                                LucideIcons.coffee,
                                 color: colorScheme.onPrimary,
                                 size: 28,
                               ),
@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     key: const Key('login_reset_success_banner'),
                                     message: _successMessage!,
                                     style: statusColors.siapDiambil,
-                                    icon: PhosphorIconsRegular.checkCircle,
+                                    icon: LucideIcons.circleCheck,
                                   ),
                                   const SizedBox(height: 16),
                                 ],
@@ -226,7 +226,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     hintText: 'nama@perkantoran.id',
                                     prefixIcon: ExcludeSemantics(
                                       child: Icon(
-                                        PhosphorIconsRegular.envelopeSimple,
+                                        LucideIcons.mail,
                                       ),
                                     ),
                                   ),
@@ -244,7 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     labelText: 'Kata Sandi',
                                     hintText: 'Masukkan kata sandi',
                                     prefixIcon: const ExcludeSemantics(
-                                      child: Icon(PhosphorIconsRegular.lockKey),
+                                      child: Icon(LucideIcons.lock),
                                     ),
                                     suffixIcon: IconButton(
                                       tooltip: _obscurePassword
@@ -261,8 +261,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                       },
                                       icon: Icon(
                                         _obscurePassword
-                                            ? PhosphorIconsRegular.eye
-                                            : PhosphorIconsRegular.eyeSlash,
+                                            ? LucideIcons.eye
+                                            : LucideIcons.eyeOff,
                                       ),
                                     ),
                                   ),
@@ -302,7 +302,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       : _fillDemoCustomer,
                                   icon: const ExcludeSemantics(
                                     child: Icon(
-                                      PhosphorIconsRegular.sparkle,
+                                      LucideIcons.sparkles,
                                       size: 18,
                                     ),
                                   ),
@@ -371,7 +371,7 @@ class _EnvironmentPill extends StatelessWidget {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.plugsConnected,
+              LucideIcons.plug,
               size: 16,
               color: style.foreground,
             ),

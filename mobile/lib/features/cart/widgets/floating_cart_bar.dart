@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
@@ -72,7 +72,7 @@ class FloatingCartBar extends StatelessWidget {
                         children: <Widget>[
                           ExcludeSemantics(
                             child: Icon(
-                              PhosphorIconsBold.shoppingBag,
+                              LucideIcons.shoppingBag,
                               color: colorScheme.onPrimary,
                               size: 22,
                             ),
@@ -121,7 +121,7 @@ class FloatingCartBar extends StatelessWidget {
                           const SizedBox(width: 8),
                           ExcludeSemantics(
                             child: Icon(
-                              PhosphorIconsBold.arrowRight,
+                              LucideIcons.arrowRight,
                               color: colorScheme.onPrimary,
                               size: 18,
                             ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../models/order_model.dart';
@@ -89,7 +89,7 @@ class OrderStatusStepper extends StatelessWidget {
                                   ),
                                 )
                               : Icon(
-                                  PhosphorIconsRegular.arrowsClockwise,
+                                  LucideIcons.refreshCw,
                                   size: 13,
                                   color: pollingStyle.foreground,
                                 ),
@@ -213,7 +213,7 @@ class _StepperStageRow extends StatelessWidget {
                   ),
                   child: ExcludeSemantics(
                     child: Icon(
-                      isCompleted ? PhosphorIconsBold.check : step.icon,
+                      isCompleted ? LucideIcons.check : step.icon,
                       size: 16,
                       color: circleFg,
                     ),
@@ -322,7 +322,7 @@ class _CancelledStatusCard extends StatelessWidget {
           children: <Widget>[
             ExcludeSemantics(
               child: Icon(
-                PhosphorIconsRegular.xCircle,
+                LucideIcons.circleX,
                 size: 22,
                 color: style.foreground,
               ),

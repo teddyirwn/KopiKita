@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../auth/controllers/auth_controller.dart';
 import '../controllers/account_controller.dart';
@@ -33,7 +33,7 @@ class AccountSettingsScreen extends StatelessWidget {
           tooltip: 'Kembali',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
+          icon: const Icon(LucideIcons.arrowLeft),
         ),
         title: const Text('Pengaturan Akun'),
       ),

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
@@ -235,7 +235,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
           order: order,
           refreshOnInit: true,
           backButtonLabel: 'Kembali ke Daftar Pesanan',
-          backButtonIcon: PhosphorIconsRegular.receipt,
+          backButtonIcon: LucideIcons.receipt,
         ),
       ),
     );
@@ -269,7 +269,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                 tooltip: 'Kembali',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                icon: const Icon(LucideIcons.arrowLeft),
               ),
               title: const Text('Pesanan & Riwayat'),
               actions: <Widget>[
@@ -281,7 +281,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                     minHeight: 48,
                   ),
                   onPressed: () => unawaited(_refreshAll()),
-                  icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+                  icon: const Icon(LucideIcons.refreshCw),
                 ),
                 IconButton(
                   tooltip: isDark
@@ -295,8 +295,8 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                       widget.authController.toggleThemeMode(platformBrightness),
                   icon: Icon(
                     isDark
-                        ? PhosphorIconsRegular.sun
-                        : PhosphorIconsRegular.moon,
+                        ? LucideIcons.sun
+                        : LucideIcons.moon,
                   ),
                 ),
                 const SizedBox(width: 4),
@@ -328,7 +328,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                     emptyTitle: 'Belum ada pesanan aktif',
                     emptySubtitle:
                         'Pesanan pre-order yang sedang menunggu atau diracik akan tampil di sini.',
-                    emptyIcon: PhosphorIconsRegular.coffee,
+                    emptyIcon: LucideIcons.coffee,
                     onRefresh: _refreshActiveTab,
                     onOrderTap: _openOrderDetail,
                   ),
@@ -339,7 +339,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                     emptyTitle: 'Belum ada riwayat pesanan',
                     emptySubtitle:
                         'Pesanan yang sudah selesai atau dibatalkan akan tersimpan dengan harga saat transaksi (BR-05).',
-                    emptyIcon: PhosphorIconsRegular.receipt,
+                    emptyIcon: LucideIcons.receipt,
                     onRefresh: () => widget.orderController.loadHistoryOrders(
                       forceRefresh: true,
                     ),
@@ -483,7 +483,7 @@ class _OrderHistoryCard extends StatelessWidget {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.storefront,
+                        LucideIcons.store,
                         size: 14,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -596,7 +596,7 @@ class _OrderHistoryCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.arrowRight,
+                        LucideIcons.arrowRight,
                         size: 16,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -665,7 +665,7 @@ class _ErrorOrdersCard extends StatelessWidget {
               children: <Widget>[
                 ExcludeSemantics(
                   child: Icon(
-                    PhosphorIconsRegular.warningCircle,
+                    LucideIcons.circleAlert,
                     color: style.foreground,
                     size: 20,
                   ),
@@ -686,7 +686,7 @@ class _ErrorOrdersCard extends StatelessWidget {
             FilledButton.icon(
               onPressed: onRetry,
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                child: Icon(LucideIcons.refreshCw, size: 18),
               ),
               label: const Text('Coba Lagi'),
             ),
@@ -753,7 +753,7 @@ class _EmptyOrdersCard extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onRefresh,
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                child: Icon(LucideIcons.refreshCw, size: 18),
               ),
               label: const Text('Muat Ulang'),
             ),

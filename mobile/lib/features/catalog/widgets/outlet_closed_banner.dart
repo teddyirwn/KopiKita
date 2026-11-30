@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
@@ -36,7 +36,7 @@ class OutletClosedBanner extends StatelessWidget {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.clock,
+              LucideIcons.clock,
               size: 20,
               color: style.foreground,
             ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../models/outlet_model.dart';
@@ -84,7 +84,7 @@ class OutletCard extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.only(top: 2),
                         child: Icon(
-                          PhosphorIconsRegular.mapPin,
+                          LucideIcons.mapPin,
                           size: 16,
                           color: colorScheme.onSurfaceVariant,
                         ),
@@ -109,7 +109,7 @@ class OutletCard extends StatelessWidget {
                 children: <Widget>[
                   ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.clock,
+                      LucideIcons.clock,
                       size: 16,
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -136,7 +136,7 @@ class OutletCard extends StatelessWidget {
                   const SizedBox(width: 4),
                   ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.caretRight,
+                      LucideIcons.chevronRight,
                       size: 16,
                       color: accentColor,
                     ),

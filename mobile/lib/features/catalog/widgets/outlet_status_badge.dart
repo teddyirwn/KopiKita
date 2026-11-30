@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
@@ -32,8 +32,8 @@ class OutletStatusBadge extends StatelessWidget {
           ExcludeSemantics(
             child: Icon(
               isOpenNow
-                  ? PhosphorIconsRegular.checkCircle
-                  : PhosphorIconsRegular.clock,
+                  ? LucideIcons.circleCheck
+                  : LucideIcons.clock,
               size: 14,
               color: style.foreground,
             ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../controllers/auth_controller.dart';
@@ -65,7 +65,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             widget.authController.clearError();
             Navigator.of(context).pop();
           },
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
+          icon: const Icon(LucideIcons.arrowLeft),
         ),
         title: const Text('Daftar Pelanggan'),
       ),
@@ -119,7 +119,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   children: <Widget>[
                                     ExcludeSemantics(
                                       child: Icon(
-                                        PhosphorIconsRegular.warningCircle,
+                                        LucideIcons.circleAlert,
                                         color:
                                             statusColors.dibatalkan.foreground,
                                         size: 20,
@@ -153,7 +153,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 labelText: 'Nama Lengkap',
                                 hintText: 'Contoh: Rina Pratiwi',
                                 prefixIcon: ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.user),
+                                  child: Icon(LucideIcons.user),
                                 ),
                               ),
                             ),
@@ -171,7 +171,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 hintText: 'rina.pratiwi@perkantoran.id',
                                 prefixIcon: ExcludeSemantics(
                                   child: Icon(
-                                    PhosphorIconsRegular.envelopeSimple,
+                                    LucideIcons.mail,
                                   ),
                                 ),
                               ),
@@ -191,7 +191,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                     'Digunakan barista untuk menghubungi Anda jika stok menu habis',
                                 helperMaxLines: 2,
                                 prefixIcon: ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.phone),
+                                  child: Icon(LucideIcons.phone),
                                 ),
                               ),
                             ),
@@ -208,7 +208,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 labelText: 'Kata Sandi',
                                 hintText: 'Minimal 8 karakter',
                                 prefixIcon: const ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.lockKey),
+                                  child: Icon(LucideIcons.lock),
                                 ),
                                 suffixIcon: IconButton(
                                   tooltip: _obscurePassword
@@ -225,8 +225,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   },
                                   icon: Icon(
                                     _obscurePassword
-                                        ? PhosphorIconsRegular.eye
-                                        : PhosphorIconsRegular.eyeSlash,
+                                        ? LucideIcons.eye
+                                        : LucideIcons.eyeOff,
                                   ),
                                 ),
                               ),

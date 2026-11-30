@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/network/api_client.dart';
@@ -200,32 +200,108 @@ void main() {
       expect(precedenceOutlet.isOpenNow, isFalse);
     });
 
-    test('CategoryIconResolver maps backend icons and slugs to Phosphor icons',
+    test('CategoryIconResolver maps backend icons and slugs to Lucide icons',
         () {
       expect(
         CategoryIconResolver.resolve('coffee'),
-        PhosphorIconsRegular.coffee,
+        LucideIcons.coffee,
       );
       expect(
         CategoryIconResolver.resolve('coffee-bean'),
-        PhosphorIconsRegular.coffeeBean,
+        LucideIcons.bean,
       );
       expect(
         CategoryIconResolver.resolve('cup-soda'),
-        PhosphorIconsRegular.pintGlass,
+        LucideIcons.cupSoda,
       );
       expect(
         CategoryIconResolver.resolve('croissant'),
-        PhosphorIconsRegular.bread,
+        LucideIcons.croissant,
       );
       expect(
         CategoryIconResolver.resolve(null, slug: 'non-kopi'),
-        PhosphorIconsRegular.pintGlass,
+        LucideIcons.cupSoda,
       );
       expect(
         CategoryIconResolver.resolve(null, slug: 'roti-camilan'),
-        PhosphorIconsRegular.bread,
+        LucideIcons.croissant,
       );
+    });
+  });
+
+  group('CategoryIconResolver (web lucide parity)', () {
+    test('maps all 16 web admin Lucide icon keys', () {
+      const expectedKeys = <String, IconData>{
+        'coffee': LucideIcons.coffee,
+        'cup-soda': LucideIcons.cupSoda,
+        'milk': LucideIcons.milk,
+        'egg-fried': LucideIcons.eggFried,
+        'croissant': LucideIcons.croissant,
+        'sandwich': LucideIcons.sandwich,
+        'cake-slice': LucideIcons.cakeSlice,
+        'cookie': LucideIcons.cookie,
+        'donut': LucideIcons.donut,
+        'ice-cream-cone': LucideIcons.iceCreamCone,
+        'salad': LucideIcons.salad,
+        'soup': LucideIcons.soup,
+        'glass-water': LucideIcons.glassWater,
+        'leaf': LucideIcons.leaf,
+        'flame': LucideIcons.flame,
+        'utensils': LucideIcons.utensils,
+      };
+
+      expectedKeys.forEach((key, expectedIcon) {
+        expect(
+          CategoryIconResolver.resolve(key),
+          expectedIcon,
+          reason: 'Expected "$key" to resolve to $expectedIcon',
+        );
+      });
+    });
+
+    test('maps legacy aliases and whitespace/case variants', () {
+      expect(CategoryIconResolver.resolve('coffee-bean'), LucideIcons.bean);
+      expect(CategoryIconResolver.resolve('coffee_bean'), LucideIcons.bean);
+      expect(CategoryIconResolver.resolve('bean'), LucideIcons.bean);
+      expect(CategoryIconResolver.resolve('cup_soda'), LucideIcons.cupSoda);
+      expect(CategoryIconResolver.resolve('drink'), LucideIcons.cupSoda);
+      expect(CategoryIconResolver.resolve('beverage'), LucideIcons.cupSoda);
+      expect(CategoryIconResolver.resolve('bread'), LucideIcons.croissant);
+      expect(CategoryIconResolver.resolve('bakery'), LucideIcons.croissant);
+      expect(CategoryIconResolver.resolve('pastry'), LucideIcons.croissant);
+      expect(CategoryIconResolver.resolve('cake'), LucideIcons.cakeSlice);
+      expect(CategoryIconResolver.resolve('cake_slice'), LucideIcons.cakeSlice);
+      expect(CategoryIconResolver.resolve('tea'), LucideIcons.leaf);
+      expect(CategoryIconResolver.resolve('egg_fried'), LucideIcons.eggFried);
+      expect(
+        CategoryIconResolver.resolve('ice_cream_cone'),
+        LucideIcons.iceCreamCone,
+      );
+      expect(
+        CategoryIconResolver.resolve('glass_water'),
+        LucideIcons.glassWater,
+      );
+      expect(CategoryIconResolver.resolve('  CUP-SODA  '), LucideIcons.cupSoda);
+    });
+
+    test('maps slug fallbacks and defaults to LucideIcons.coffee', () {
+      expect(
+        CategoryIconResolver.resolve(null, slug: 'kopi-klasik'),
+        LucideIcons.bean,
+      );
+      expect(
+        CategoryIconResolver.resolve('', slug: 'non-kopi'),
+        LucideIcons.cupSoda,
+      );
+      expect(
+        CategoryIconResolver.resolve('unknown-icon', slug: 'roti-camilan'),
+        LucideIcons.croissant,
+      );
+      expect(
+        CategoryIconResolver.resolve('unknown-icon', slug: 'unknown-slug'),
+        LucideIcons.coffee,
+      );
+      expect(CategoryIconResolver.resolve(null), LucideIcons.coffee);
     });
   });
 
@@ -454,10 +530,10 @@ void main() {
         findsOneWidget,
       );
 
-      expect(find.byIcon(PhosphorIconsRegular.squaresFour), findsOneWidget);
-      expect(find.byIcon(PhosphorIconsRegular.coffeeBean), findsAtLeast(1));
-      expect(find.byIcon(PhosphorIconsRegular.pintGlass), findsAtLeast(1));
-      expect(find.byIcon(PhosphorIconsRegular.bread), findsAtLeast(1));
+      expect(find.byIcon(LucideIcons.layoutGrid), findsOneWidget);
+      expect(find.byIcon(LucideIcons.bean), findsAtLeast(1));
+      expect(find.byIcon(LucideIcons.cupSoda), findsAtLeast(1));
+      expect(find.byIcon(LucideIcons.croissant), findsAtLeast(1));
 
       for (final tabKey in const <Key>[
         Key('category_tab_all'),
@@ -639,7 +715,7 @@ void main() {
       );
 
       expect(find.byKey(const Key('menu_image_placeholder_99')), findsOneWidget);
-      expect(find.byIcon(PhosphorIconsRegular.coffee), findsOneWidget);
+      expect(find.byIcon(LucideIcons.coffee), findsOneWidget);
       expect(find.byType(Image), findsNothing);
     });
 

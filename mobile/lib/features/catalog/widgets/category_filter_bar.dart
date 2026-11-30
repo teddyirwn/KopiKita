@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../models/category_model.dart';
 import '../utils/category_icon_resolver.dart';
@@ -27,7 +27,7 @@ class CategoryFilterBar extends StatelessWidget {
           _CategoryTabChip(
             chipKey: const Key('category_tab_all'),
             label: 'Semua',
-            icon: PhosphorIconsRegular.squaresFour,
+            icon: LucideIcons.layoutGrid,
             isSelected: selectedCategoryId == null,
             onTap: () => onSelected(null),
           ),

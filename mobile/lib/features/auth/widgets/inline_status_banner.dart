@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
@@ -9,7 +9,7 @@ class InlineStatusBanner extends StatelessWidget {
     super.key,
     required this.message,
     required this.style,
-    this.icon = PhosphorIconsRegular.warningCircle,
+    this.icon = LucideIcons.circleAlert,
     this.actionLabel,
     this.onAction,
   });

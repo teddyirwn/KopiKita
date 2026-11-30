@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
@@ -177,7 +177,7 @@ class MenuItemCard extends StatelessWidget {
                                 ),
                               ),
                               icon: const ExcludeSemantics(
-                                child: Icon(PhosphorIconsRegular.plus, size: 16),
+                                child: Icon(LucideIcons.plus, size: 16),
                               ),
                               label: const Text('Tambah'),
                             ),
@@ -252,7 +252,7 @@ class _MenuImagePlaceholder extends StatelessWidget {
       alignment: Alignment.center,
       child: ExcludeSemantics(
         child: Icon(
-          PhosphorIconsRegular.coffee,
+          LucideIcons.coffee,
           size: 30,
           color: colorScheme.onSurfaceVariant,
         ),
@@ -284,7 +284,7 @@ class _SoldOutBadge extends StatelessWidget {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.prohibit,
+              LucideIcons.ban,
               size: 13,
               color: style.foreground,
             ),

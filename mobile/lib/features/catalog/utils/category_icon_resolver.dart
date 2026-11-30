@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-/// Maps API category `icon` identifiers (and slugs as fallback) to Phosphor icons.
+/// Maps API category `icon` identifiers (and slugs as fallback) to Lucide icons.
 class CategoryIconResolver {
   const CategoryIconResolver._();
 
@@ -10,43 +10,65 @@ class CategoryIconResolver {
     if (normalizedIcon != null && normalizedIcon.isNotEmpty) {
       switch (normalizedIcon) {
         case 'coffee':
-          return PhosphorIconsRegular.coffee;
+          return LucideIcons.coffee;
         case 'coffee-bean':
         case 'coffee_bean':
         case 'bean':
-          return PhosphorIconsRegular.coffeeBean;
+          return LucideIcons.bean;
         case 'cup-soda':
         case 'cup_soda':
         case 'drink':
         case 'beverage':
-          return PhosphorIconsRegular.pintGlass;
+          return LucideIcons.cupSoda;
+        case 'milk':
+          return LucideIcons.milk;
+        case 'egg-fried':
+        case 'egg_fried':
+          return LucideIcons.eggFried;
         case 'croissant':
         case 'bread':
         case 'bakery':
         case 'pastry':
-          return PhosphorIconsRegular.bread;
-        case 'tea':
-        case 'leaf':
-          return PhosphorIconsRegular.teaBag;
-        case 'cookie':
-          return PhosphorIconsRegular.cookie;
-        case 'cake':
-          return PhosphorIconsRegular.cake;
+          return LucideIcons.croissant;
         case 'sandwich':
+          return LucideIcons.sandwich;
+        case 'cake-slice':
+        case 'cake_slice':
+        case 'cake':
+          return LucideIcons.cakeSlice;
+        case 'cookie':
+          return LucideIcons.cookie;
+        case 'donut':
+          return LucideIcons.donut;
+        case 'ice-cream-cone':
+        case 'ice_cream_cone':
+          return LucideIcons.iceCreamCone;
+        case 'salad':
+          return LucideIcons.salad;
+        case 'soup':
+          return LucideIcons.soup;
+        case 'glass-water':
+        case 'glass_water':
+          return LucideIcons.glassWater;
+        case 'leaf':
+        case 'tea':
+          return LucideIcons.leaf;
+        case 'flame':
+          return LucideIcons.flame;
         case 'utensils':
-          return PhosphorIconsRegular.forkKnife;
+          return LucideIcons.utensils;
       }
     }
 
     switch (slug?.trim().toLowerCase()) {
       case 'kopi-klasik':
-        return PhosphorIconsRegular.coffeeBean;
+        return LucideIcons.bean;
       case 'non-kopi':
-        return PhosphorIconsRegular.pintGlass;
+        return LucideIcons.cupSoda;
       case 'roti-camilan':
-        return PhosphorIconsRegular.bread;
+        return LucideIcons.croissant;
       default:
-        return PhosphorIconsRegular.coffee;
+        return LucideIcons.coffee;
     }
   }
 }

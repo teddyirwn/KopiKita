@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
@@ -309,7 +309,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
                 order: cached,
                 refreshOnInit: true,
                 backButtonLabel: 'Kembali ke Beranda',
-                backButtonIcon: PhosphorIconsRegular.storefront,
+                backButtonIcon: LucideIcons.store,
               ),
             ),
           ),
@@ -340,7 +340,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
                 order: fetched,
                 refreshOnInit: false,
                 backButtonLabel: 'Kembali ke Beranda',
-                backButtonIcon: PhosphorIconsRegular.storefront,
+                backButtonIcon: LucideIcons.store,
               ),
             ),
           ),

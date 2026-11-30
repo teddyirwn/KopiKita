@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/kopikita_theme.dart';
@@ -114,7 +114,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
           tooltip: 'Kembali',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
+          icon: const Icon(LucideIcons.arrowLeft),
         ),
         title: const Text('Atur Kata Sandi Baru'),
       ),
@@ -190,7 +190,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 counterText: '',
                                 errorText: _controller.otpFieldError,
                                 prefixIcon: const ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.key),
+                                  child: Icon(LucideIcons.keyRound),
                                 ),
                               ),
                             ),
@@ -209,7 +209,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 hintText: 'Minimal 8 karakter',
                                 errorText: _controller.fieldErrors['password'],
                                 prefixIcon: const ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.lockKey),
+                                  child: Icon(LucideIcons.lock),
                                 ),
                                 suffixIcon: IconButton(
                                   tooltip: _obscureNewPassword
@@ -227,8 +227,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                   },
                                   icon: Icon(
                                     _obscureNewPassword
-                                        ? PhosphorIconsRegular.eye
-                                        : PhosphorIconsRegular.eyeSlash,
+                                        ? LucideIcons.eye
+                                        : LucideIcons.eyeOff,
                                   ),
                                 ),
                               ),
@@ -251,7 +251,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                 labelText: 'Konfirmasi Kata Sandi Baru',
                                 hintText: 'Ulangi kata sandi baru',
                                 prefixIcon: const ExcludeSemantics(
-                                  child: Icon(PhosphorIconsRegular.lockKey),
+                                  child: Icon(LucideIcons.lock),
                                 ),
                                 suffixIcon: IconButton(
                                   tooltip: _obscureConfirmPassword
@@ -269,8 +269,8 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                   },
                                   icon: Icon(
                                     _obscureConfirmPassword
-                                        ? PhosphorIconsRegular.eye
-                                        : PhosphorIconsRegular.eyeSlash,
+                                        ? LucideIcons.eye
+                                        : LucideIcons.eyeOff,
                                   ),
                                 ),
                               ),
@@ -312,7 +312,7 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
                                     )
                                   : const ExcludeSemantics(
                                       child: Icon(
-                                        PhosphorIconsRegular.arrowClockwise,
+                                        LucideIcons.refreshCw,
                                         size: 18,
                                       ),
                                     ),
@@ -376,7 +376,7 @@ class _OtpExpiryChip extends StatelessWidget {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.timer,
+              LucideIcons.timer,
               size: 18,
               color: style.foreground,
             ),

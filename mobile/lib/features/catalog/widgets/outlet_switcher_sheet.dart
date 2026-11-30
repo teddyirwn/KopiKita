@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../models/outlet_model.dart';
@@ -112,7 +112,7 @@ Future<OutletModel?> showOutletSwitcherSheet(
                                     const SizedBox(width: 8),
                                     ExcludeSemantics(
                                       child: Icon(
-                                        PhosphorIconsRegular.check,
+                                        LucideIcons.check,
                                         size: 18,
                                         color: activeAccent,
                                       ),

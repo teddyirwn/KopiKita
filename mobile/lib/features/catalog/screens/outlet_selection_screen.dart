@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/kopikita_theme.dart';
@@ -267,7 +267,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
           order: order,
           refreshOnInit: true,
           backButtonLabel: 'Kembali ke Beranda',
-          backButtonIcon: PhosphorIconsRegular.storefront,
+          backButtonIcon: LucideIcons.store,
         ),
       ),
     );
@@ -335,7 +335,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                   ),
                   child: ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsBold.coffee,
+                      LucideIcons.coffee,
                       color: colorScheme.onPrimary,
                       size: 20,
                     ),
@@ -360,7 +360,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                   initialTabIndex:
                       widget.orderController.activeOrders.isEmpty ? 1 : 0,
                 ),
-                icon: const Icon(PhosphorIconsRegular.receipt),
+                icon: const Icon(LucideIcons.receipt),
               ),
               IconButton(
                 key: const Key('outlet_screen_cart_button'),
@@ -381,7 +381,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                       fontSize: 11,
                     ),
                   ),
-                  child: const Icon(PhosphorIconsRegular.shoppingBag),
+                  child: const Icon(LucideIcons.shoppingBag),
                 ),
               ),
               IconButton(
@@ -392,7 +392,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                 onPressed: () =>
                     widget.authController.toggleThemeMode(platformBrightness),
                 icon: Icon(
-                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
+                  isDark ? LucideIcons.sun : LucideIcons.moon,
                 ),
               ),
               IconButton(
@@ -402,7 +402,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                 onPressed: widget.authController.isLoading
                     ? null
                     : widget.authController.logout,
-                icon: const Icon(PhosphorIconsRegular.signOut),
+                icon: const Icon(LucideIcons.logOut),
               ),
               const SizedBox(width: 4),
             ],
@@ -655,7 +655,7 @@ class _ActiveOrdersSection extends StatelessWidget {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(PhosphorIconsRegular.arrowClockwise, size: 20),
+                  : const Icon(LucideIcons.refreshCw, size: 20),
             ),
           ],
         ),
@@ -717,7 +717,7 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
                     ),
                     child: const ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.ticket,
+                        LucideIcons.ticket,
                         color: KopiKitaColors.mangoTango,
                         size: 22,
                       ),
@@ -775,7 +775,7 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.arrowRight,
+                      LucideIcons.arrowRight,
                       size: 18,
                       color: colorScheme.onSurfaceVariant,
                     ),
@@ -883,7 +883,7 @@ class _CustomerWelcomeCard extends StatelessWidget {
                           children: <Widget>[
                             ExcludeSemantics(
                               child: Icon(
-                                PhosphorIconsRegular.phone,
+                                LucideIcons.phone,
                                 size: 15,
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -907,7 +907,7 @@ class _CustomerWelcomeCard extends StatelessWidget {
                           children: <Widget>[
                             ExcludeSemantics(
                               child: Icon(
-                                PhosphorIconsRegular.clock,
+                                LucideIcons.clock,
                                 size: 15,
                                 color: colorScheme.onSurfaceVariant,
                               ),
@@ -932,7 +932,7 @@ class _CustomerWelcomeCard extends StatelessWidget {
                     children: <Widget>[
                       ExcludeSemantics(
                         child: Icon(
-                          PhosphorIconsRegular.gearSix,
+                          LucideIcons.settings,
                           size: 16,
                           color: colorScheme.primary,
                         ),
@@ -1013,7 +1013,7 @@ class _ErrorOutletsCard extends StatelessWidget {
               children: <Widget>[
                 ExcludeSemantics(
                   child: Icon(
-                    PhosphorIconsRegular.warningCircle,
+                    LucideIcons.circleAlert,
                     color: style.foreground,
                     size: 20,
                   ),
@@ -1035,7 +1035,7 @@ class _ErrorOutletsCard extends StatelessWidget {
               key: const Key('retry_outlets_button'),
               onPressed: onRetry,
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                child: Icon(LucideIcons.refreshCw, size: 18),
               ),
               label: const Text('Coba Lagi'),
             ),
@@ -1062,7 +1062,7 @@ class _EmptyOutletsCard extends StatelessWidget {
           children: <Widget>[
             ExcludeSemantics(
               child: Icon(
-                PhosphorIconsRegular.storefront,
+                LucideIcons.store,
                 size: 36,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -1077,7 +1077,7 @@ class _EmptyOutletsCard extends StatelessWidget {
             OutlinedButton.icon(
               onPressed: onRetry,
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                child: Icon(LucideIcons.refreshCw, size: 18),
               ),
               label: const Text('Muat Ulang'),
             ),

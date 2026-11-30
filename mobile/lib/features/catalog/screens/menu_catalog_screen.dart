@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -202,7 +202,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                 tooltip: 'Kembali',
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(PhosphorIconsRegular.arrowLeft),
+                icon: const Icon(LucideIcons.arrowLeft),
               ),
               title: const Text('Katalog Menu'),
             ),
@@ -225,7 +225,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
               tooltip: 'Kembali ke daftar outlet',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(PhosphorIconsRegular.arrowLeft),
+              icon: const Icon(LucideIcons.arrowLeft),
             ),
             title: Semantics(
               button: true,
@@ -273,7 +273,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                         const SizedBox(width: 4),
                         ExcludeSemantics(
                           child: Icon(
-                            PhosphorIconsRegular.caretDown,
+                            LucideIcons.chevronDown,
                             size: 16,
                             color: colorScheme.onSurfaceVariant,
                           ),
@@ -304,7 +304,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                       fontSize: 11,
                     ),
                   ),
-                  child: const Icon(PhosphorIconsRegular.shoppingBag),
+                  child: const Icon(LucideIcons.shoppingBag),
                 ),
               ),
               IconButton(
@@ -315,7 +315,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                 onPressed: () =>
                     widget.authController.toggleThemeMode(platformBrightness),
                 icon: Icon(
-                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
+                  isDark ? LucideIcons.sun : LucideIcons.moon,
                 ),
               ),
               const SizedBox(width: 4),
@@ -376,7 +376,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                                     hintText: 'Cari menu kopi atau camilan...',
                                     prefixIcon: const ExcludeSemantics(
                                       child: Icon(
-                                        PhosphorIconsRegular.magnifyingGlass,
+                                        LucideIcons.search,
                                       ),
                                     ),
                                     suffixIcon: _searchController
@@ -392,7 +392,7 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                                             ),
                                             onPressed: _handleClearSearch,
                                             icon: const Icon(
-                                              PhosphorIconsRegular.xCircle,
+                                              LucideIcons.circleX,
                                             ),
                                           )
                                         : null,
@@ -690,7 +690,7 @@ class _ErrorMenusCard extends StatelessWidget {
               children: <Widget>[
                 ExcludeSemantics(
                   child: Icon(
-                    PhosphorIconsRegular.warningCircle,
+                    LucideIcons.circleAlert,
                     color: style.foreground,
                     size: 20,
                   ),
@@ -712,7 +712,7 @@ class _ErrorMenusCard extends StatelessWidget {
               key: const Key('retry_menus_button'),
               onPressed: onRetry,
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                child: Icon(LucideIcons.refreshCw, size: 18),
               ),
               label: const Text('Coba Lagi'),
             ),
@@ -743,7 +743,7 @@ class _EmptyMenusCard extends StatelessWidget {
           children: <Widget>[
             ExcludeSemantics(
               child: Icon(
-                PhosphorIconsRegular.coffee,
+                LucideIcons.coffee,
                 size: 36,
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -768,7 +768,7 @@ class _EmptyMenusCard extends StatelessWidget {
                 key: const Key('catalog_reset_filter_button'),
                 onPressed: onResetFilters,
                 icon: const ExcludeSemantics(
-                  child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                  child: Icon(LucideIcons.refreshCw, size: 18),
                 ),
                 label: const Text('Reset Filter'),
               ),

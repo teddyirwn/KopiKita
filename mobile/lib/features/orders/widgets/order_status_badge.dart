@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/kopikita_theme.dart';
 import '../models/order_status.dart';
 
-/// Semantic status pill pairing color, Phosphor icon, and explicit text (`DESIGN.md` §1 & §2.3).
+/// Semantic status pill pairing color, Lucide icon, and explicit text (`DESIGN.md` §1 & §2.3).
 class OrderStatusBadge extends StatelessWidget {
   const OrderStatusBadge({
     super.key,

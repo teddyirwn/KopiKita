@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
@@ -63,7 +63,7 @@ class QuantityStepper extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              icon: const Icon(PhosphorIconsBold.minus, size: 18),
+              icon: const Icon(LucideIcons.minus, size: 18),
             ),
             SizedBox(
               width: 32,
@@ -107,7 +107,7 @@ class QuantityStepper extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  icon: const Icon(PhosphorIconsBold.plus, size: 18),
+                  icon: const Icon(LucideIcons.plus, size: 18),
                 ),
               ),
             ),
@@ -120,7 +120,7 @@ class QuantityStepper extends StatelessWidget {
             children: <Widget>[
               ExcludeSemantics(
                 child: Icon(
-                  PhosphorIconsRegular.info,
+                  LucideIcons.info,
                   size: 14,
                   color: statusColors.menunggu.foreground,
                 ),

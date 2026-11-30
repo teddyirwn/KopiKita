@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../catalog/models/outlet_model.dart';
@@ -34,7 +34,7 @@ Future<bool> showOutletSwitchConfirmDialog(
           ),
           child: ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.storefront,
+              LucideIcons.store,
               color: style.foreground,
               size: 24,
             ),

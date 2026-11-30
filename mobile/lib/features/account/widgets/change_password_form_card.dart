@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -121,7 +121,7 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                   labelText: 'Kata Sandi Lama',
                   errorText: controller.currentPasswordError,
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.lockKey),
+                    child: Icon(LucideIcons.lock),
                   ),
                   suffixIcon: IconButton(
                     tooltip: _obscureCurrent
@@ -138,8 +138,8 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                     },
                     icon: Icon(
                       _obscureCurrent
-                          ? PhosphorIconsRegular.eye
-                          : PhosphorIconsRegular.eyeSlash,
+                          ? LucideIcons.eye
+                          : LucideIcons.eyeOff,
                     ),
                   ),
                 ),
@@ -159,7 +159,7 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                   hintText: 'Minimal 8 karakter',
                   errorText: controller.passwordFieldErrors['password'],
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.lockKey),
+                    child: Icon(LucideIcons.lock),
                   ),
                   suffixIcon: IconButton(
                     tooltip: _obscureNew
@@ -176,8 +176,8 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                     },
                     icon: Icon(
                       _obscureNew
-                          ? PhosphorIconsRegular.eye
-                          : PhosphorIconsRegular.eyeSlash,
+                          ? LucideIcons.eye
+                          : LucideIcons.eyeOff,
                     ),
                   ),
                 ),
@@ -198,7 +198,7 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                 decoration: InputDecoration(
                   labelText: 'Konfirmasi Kata Sandi Baru',
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.lockKey),
+                    child: Icon(LucideIcons.lock),
                   ),
                   suffixIcon: IconButton(
                     tooltip: _obscureConfirm
@@ -215,8 +215,8 @@ class _ChangePasswordFormCardState extends State<ChangePasswordFormCard> {
                     },
                     icon: Icon(
                       _obscureConfirm
-                          ? PhosphorIconsRegular.eye
-                          : PhosphorIconsRegular.eyeSlash,
+                          ? LucideIcons.eye
+                          : LucideIcons.eyeOff,
                     ),
                   ),
                 ),
