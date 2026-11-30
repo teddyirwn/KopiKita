@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -10,10 +11,119 @@ import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/core/network/api_exception.dart';
 import 'package:mobile/core/storage/token_storage.dart';
 import 'package:mobile/features/auth/controllers/auth_controller.dart';
+import 'package:mobile/features/notifications/controllers/push_notification_controller.dart';
 import 'package:mobile/features/notifications/data/device_token_repository.dart';
 import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/models/device_token_model.dart';
 import 'package:mobile/features/notifications/models/push_notification_payload.dart';
+
+class FakePushGateway implements PushGateway {
+  FakePushGateway({
+    this.supported = true,
+    this.platformValue = 'android',
+    this.initializeResult = true,
+    this.permissionGranted = true,
+    this.permissionInitiallyGranted,
+    this.token = 'fcm_fake_device_token_1234567890',
+    this.initialNotification,
+  });
+
+  final bool supported;
+  final String? platformValue;
+  final bool initializeResult;
+  bool permissionGranted;
+  bool? permissionInitiallyGranted;
+  String? token;
+  PushNotificationPayload? initialNotification;
+
+  int initializeCalls = 0;
+  int hasPermissionCalls = 0;
+  int requestPermissionCalls = 0;
+  int getTokenCalls = 0;
+  final List<PushNotificationPayload> shownHeadsUpNotifications =
+      <PushNotificationPayload>[];
+
+  final StreamController<String> _tokenRefreshController =
+      StreamController<String>.broadcast();
+  final StreamController<PushNotificationPayload> _foregroundMessageController =
+      StreamController<PushNotificationPayload>.broadcast();
+  final StreamController<PushNotificationPayload> _notificationTapController =
+      StreamController<PushNotificationPayload>.broadcast();
+
+  @override
+  bool get isSupported => supported;
+
+  @override
+  String? get platform => supported ? platformValue : null;
+
+  @override
+  Stream<String> get onTokenRefresh => _tokenRefreshController.stream;
+
+  @override
+  Stream<PushNotificationPayload> get onForegroundMessage =>
+      _foregroundMessageController.stream;
+
+  @override
+  Stream<PushNotificationPayload> get onNotificationTap =>
+      _notificationTapController.stream;
+
+  @override
+  Future<bool> initialize() async {
+    initializeCalls++;
+    return supported && initializeResult;
+  }
+
+  @override
+  Future<bool> hasPermission() async {
+    hasPermissionCalls++;
+    return permissionInitiallyGranted ?? permissionGranted;
+  }
+
+  @override
+  Future<bool> requestPermission() async {
+    requestPermissionCalls++;
+    permissionInitiallyGranted = permissionGranted;
+    return permissionGranted;
+  }
+
+  @override
+  Future<String?> getToken() async {
+    getTokenCalls++;
+    return token;
+  }
+
+  @override
+  Future<PushNotificationPayload?> getInitialNotification() async {
+    final pending = initialNotification;
+    initialNotification = null;
+    return pending;
+  }
+
+  @override
+  Future<void> showHeadsUpNotification(PushNotificationPayload payload) async {
+    shownHeadsUpNotifications.add(payload);
+  }
+
+  void emitTokenRefresh(String newToken) {
+    token = newToken;
+    _tokenRefreshController.add(newToken);
+  }
+
+  void emitForegroundMessage(PushNotificationPayload payload) {
+    _foregroundMessageController.add(payload);
+  }
+
+  void emitNotificationTap(PushNotificationPayload payload) {
+    _notificationTapController.add(payload);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _tokenRefreshController.close();
+    await _foregroundMessageController.close();
+    await _notificationTapController.close();
+  }
+}
 
 void main() {
   group('MOB-07 ApiClient & DeviceTokenRepository contract', () {
@@ -471,6 +581,361 @@ void main() {
         expect(authController.isAuthenticated, isFalse);
         expect(authController.token, isNull);
         expect(await tokenStorage.readToken(), isNull);
+      },
+    );
+  });
+
+  group('MOB-07 PushNotificationController unit tests', () {
+    test(
+      'syncs token after login without duplicate POST, and respects denied permission',
+      () async {
+        final postTokens = <String>[];
+        final mockHttp = MockClient((request) async {
+          if (request.method == 'POST' &&
+              request.url.path.endsWith('/device-tokens')) {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            postTokens.add('${body['token']}@${body['platform']}');
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': true,
+                'message': 'Device token berhasil didaftarkan',
+                'meta': <String, dynamic>{
+                  'server_time': '2026-11-30T09:15:00+07:00',
+                },
+                'data': <String, dynamic>{
+                  'id': 1,
+                  'platform': body['platform'],
+                  'last_used_at': '2026-11-30T09:15:00+07:00',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'OK',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-30T09:15:00+07:00',
+              },
+              'data': null,
+            }),
+            200,
+          );
+        });
+
+        final apiClient = ApiClient(
+          config: AppConfig(apiBaseUrl: 'http://localhost:8000/api/v1'),
+          httpClient: mockHttp,
+        );
+        final gateway = FakePushGateway(
+          permissionGranted: false,
+          permissionInitiallyGranted: false,
+          token: 'fcm_token_permission_test_001',
+        );
+        var isInitializing = false;
+        var isAuthenticated = true;
+        int? currentUserId = 1;
+        String? authToken = 'sanctum_token_1';
+
+        final controller = PushNotificationController(
+          gateway: gateway,
+          repository: DeviceTokenRepository(apiClient: apiClient),
+          isInitializingProvider: () => isInitializing,
+          isAuthenticatedProvider: () => isAuthenticated,
+          currentUserIdProvider: () => currentUserId,
+          tokenProvider: () => authToken,
+          onRefreshActiveOrders: () async {},
+          onRefreshOrderDetail: (_) async {},
+        );
+        addTearDown(controller.dispose);
+
+        // Permission denied: no POST /device-tokens, no error.
+        await controller.syncForAuthenticatedSession(
+          requestPermissionIfNeeded: true,
+        );
+        expect(gateway.requestPermissionCalls, 1);
+        expect(postTokens, isEmpty);
+
+        // User enables notifications in OS Settings and returns to app (resumed):
+        // uses silent hasPermission() without triggering another permission prompt.
+        gateway.permissionGranted = true;
+        gateway.permissionInitiallyGranted = true;
+        await controller.handleAppResumed();
+        expect(gateway.requestPermissionCalls, 1);
+        expect(gateway.hasPermissionCalls, greaterThanOrEqualTo(1));
+        expect(postTokens, <String>['fcm_token_permission_test_001@android']);
+
+        // Re-syncing for the same (userId, token) must not send duplicate POST.
+        await controller.syncForAuthenticatedSession(
+          requestPermissionIfNeeded: true,
+        );
+        expect(postTokens, hasLength(1));
+      },
+    );
+
+    test(
+      'handles onTokenRefresh immediately when authenticated and defers when logged out',
+      () async {
+        final apiClient = ApiClient(config: AppConfig(useMockApi: true));
+        final session = await apiClient.login(
+          email: 'customer1@kopikita.test',
+          password: 'password',
+        );
+        final gateway = FakePushGateway(
+          token: 'fcm_initial_token_000001',
+          permissionGranted: true,
+          permissionInitiallyGranted: true,
+        );
+
+        var isAuthenticated = false;
+        int? currentUserId;
+        String? authToken;
+
+        final controller = PushNotificationController(
+          gateway: gateway,
+          repository: DeviceTokenRepository(apiClient: apiClient),
+          isInitializingProvider: () => false,
+          isAuthenticatedProvider: () => isAuthenticated,
+          currentUserIdProvider: () => currentUserId,
+          tokenProvider: () => authToken,
+          onRefreshActiveOrders: () async {},
+          onRefreshOrderDetail: (_) async {},
+        );
+        addTearDown(controller.dispose);
+
+        await controller.initialize();
+
+        // Token refreshes while logged out -> stored locally only, not sent.
+        gateway.emitTokenRefresh('fcm_refreshed_before_login_01');
+        await Future<void>.delayed(Duration.zero);
+        expect(apiClient.debugMockDeviceTokenOwners, isEmpty);
+        expect(controller.currentDeviceToken, 'fcm_refreshed_before_login_01');
+
+        // Login completes -> deferred token is registered.
+        isAuthenticated = true;
+        currentUserId = session.data.user.id;
+        authToken = session.data.token;
+        await controller.syncForAuthenticatedSession(
+          requestPermissionIfNeeded: true,
+        );
+        expect(
+          apiClient.debugMockDeviceTokenOwners['fcm_refreshed_before_login_01'],
+          session.data.user.id,
+        );
+
+        // Token refreshes while authenticated with permission -> immediately registered.
+        gateway.emitTokenRefresh('fcm_refreshed_while_logged_in');
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        expect(
+          apiClient.debugMockDeviceTokenOwners['fcm_refreshed_while_logged_in'],
+          session.data.user.id,
+        );
+      },
+    );
+
+    test(
+      'unregisterCurrentTokenBestEffort calls DELETE and clearSessionState skips DELETE on 401',
+      () async {
+        final apiCalls = <String>[];
+        final mockHttp = MockClient((request) async {
+          apiCalls.add('${request.method} ${request.url.path}');
+          if (request.method == 'POST') {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': true,
+                'message': 'Device token berhasil didaftarkan',
+                'meta': <String, dynamic>{
+                  'server_time': '2026-11-30T09:15:00+07:00',
+                },
+                'data': <String, dynamic>{
+                  'id': 9,
+                  'platform': 'android',
+                  'last_used_at': '2026-11-30T09:15:00+07:00',
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'Device token berhasil dihapus',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-30T09:16:00+07:00',
+              },
+              'data': null,
+            }),
+            200,
+          );
+        });
+
+        final apiClient = ApiClient(
+          config: AppConfig(apiBaseUrl: 'http://localhost:8000/api/v1'),
+          httpClient: mockHttp,
+        );
+        final gateway = FakePushGateway(token: 'fcm_logout_and_401_token');
+        var isAuthenticated = true;
+        int? currentUserId = 1;
+        String? authToken = 'sanctum_tok_a';
+
+        final controller = PushNotificationController(
+          gateway: gateway,
+          repository: DeviceTokenRepository(apiClient: apiClient),
+          isInitializingProvider: () => false,
+          isAuthenticatedProvider: () => isAuthenticated,
+          currentUserIdProvider: () => currentUserId,
+          tokenProvider: () => authToken,
+          onRefreshActiveOrders: () async {},
+          onRefreshOrderDetail: (_) async {},
+        );
+        addTearDown(controller.dispose);
+
+        await controller.syncForAuthenticatedSession(
+          requestPermissionIfNeeded: true,
+        );
+        expect(apiCalls, <String>['POST /api/v1/device-tokens']);
+
+        // Normal logout calls DELETE /device-tokens.
+        await controller.unregisterCurrentTokenBestEffort('sanctum_tok_a');
+        expect(apiCalls, <String>[
+          'POST /api/v1/device-tokens',
+          'DELETE /api/v1/device-tokens',
+        ]);
+
+        // Login as second user triggers POST again.
+        currentUserId = 2;
+        authToken = 'sanctum_tok_b';
+        await controller.syncForAuthenticatedSession(
+          requestPermissionIfNeeded: true,
+        );
+        expect(apiCalls, <String>[
+          'POST /api/v1/device-tokens',
+          'DELETE /api/v1/device-tokens',
+          'POST /api/v1/device-tokens',
+        ]);
+
+        // 401 session expiration resets state WITHOUT calling DELETE.
+        isAuthenticated = false;
+        currentUserId = null;
+        authToken = null;
+        controller.clearSessionState();
+        expect(apiCalls, hasLength(3));
+        expect(controller.hasSyncedCurrentUser, isFalse);
+      },
+    );
+
+    test(
+      'foreground message shows heads-up and refreshes orders only when authenticated',
+      () async {
+        final apiClient = ApiClient(config: AppConfig(useMockApi: true));
+        final gateway = FakePushGateway();
+        var isAuthenticated = false;
+        var activeRefreshes = 0;
+        final refreshedOrderIds = <int>[];
+
+        final controller = PushNotificationController(
+          gateway: gateway,
+          repository: DeviceTokenRepository(apiClient: apiClient),
+          isInitializingProvider: () => false,
+          isAuthenticatedProvider: () => isAuthenticated,
+          currentUserIdProvider: () => isAuthenticated ? 1 : null,
+          tokenProvider: () => isAuthenticated ? 'tok' : null,
+          onRefreshActiveOrders: () async {
+            activeRefreshes++;
+          },
+          onRefreshOrderDetail: (orderId) async {
+            refreshedOrderIds.add(orderId);
+          },
+        );
+        addTearDown(controller.dispose);
+
+        await controller.initialize();
+
+        final readyPayload = PushNotificationPayload.fromRemoteData(
+          notificationTitle: 'Pesanan K7P9M2 Siap Diambil!',
+          notificationBody: 'KopiKita Sudirman Plaza · 1× Americano',
+          data: const <String, dynamic>{
+            'type': 'ORDER_READY',
+            'order_id': '201',
+            'pickup_code': 'K7P9M2',
+            'status': 'SIAP_DIAMBIL',
+          },
+        );
+
+        // Ignored while unauthenticated.
+        gateway.emitForegroundMessage(readyPayload);
+        await Future<void>.delayed(Duration.zero);
+        expect(gateway.shownHeadsUpNotifications, isEmpty);
+        expect(activeRefreshes, 0);
+        expect(refreshedOrderIds, isEmpty);
+
+        // Processed when authenticated.
+        isAuthenticated = true;
+        gateway.emitForegroundMessage(readyPayload);
+        await Future<void>.delayed(Duration.zero);
+        expect(gateway.shownHeadsUpNotifications, <PushNotificationPayload>[
+          readyPayload,
+        ]);
+        expect(activeRefreshes, 1);
+        expect(refreshedOrderIds, <int>[201]);
+      },
+    );
+
+    test(
+      'queues deep-link during initialization and clears it if session is unauthenticated',
+      () async {
+        final apiClient = ApiClient(config: AppConfig(useMockApi: true));
+        final gateway = FakePushGateway(
+          initialNotification: PushNotificationPayload.fromRemoteData(
+            data: const <String, dynamic>{
+              'type': 'ORDER_READY',
+              'order_id': '305',
+            },
+          ),
+        );
+        var isInitializing = true;
+        var isAuthenticated = false;
+        final openedOrders = <int>[];
+
+        final controller = PushNotificationController(
+          gateway: gateway,
+          repository: DeviceTokenRepository(apiClient: apiClient),
+          isInitializingProvider: () => isInitializing,
+          isAuthenticatedProvider: () => isAuthenticated,
+          currentUserIdProvider: () => isAuthenticated ? 1 : null,
+          tokenProvider: () => isAuthenticated ? 'tok' : null,
+          onRefreshActiveOrders: () async {},
+          onRefreshOrderDetail: (_) async {},
+          onOpenOrderTicket: (orderId) async {
+            openedOrders.add(orderId);
+          },
+        );
+        addTearDown(controller.dispose);
+
+        await controller.initialize();
+        expect(controller.pendingDeepLinkOrderId, 305);
+        expect(openedOrders, isEmpty);
+
+        // Session finishes unauthenticated -> pending deep-link is discarded.
+        isInitializing = false;
+        isAuthenticated = false;
+        controller.flushPendingDeepLink();
+        expect(controller.pendingDeepLinkOrderId, isNull);
+        expect(openedOrders, isEmpty);
+
+        // Tap while authenticated opens immediately.
+        isAuthenticated = true;
+        gateway.emitNotificationTap(
+          PushNotificationPayload.fromRemoteData(
+            data: const <String, dynamic>{
+              'type': 'ORDER_CANCELLED',
+              'order_id': '309',
+            },
+          ),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(openedOrders, <int>[309]);
       },
     );
   });
