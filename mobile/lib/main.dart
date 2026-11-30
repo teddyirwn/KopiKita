@@ -63,6 +63,8 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
   final _ActiveRouteTracker _routeTracker = _ActiveRouteTracker();
+  final RouteObserver<ModalRoute<void>> _routeObserver =
+      RouteObserver<ModalRoute<void>>();
 
   late final AuthController _authController;
   late final bool _ownsAuthController;
@@ -404,7 +406,10 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
         return MaterialApp(
           navigatorKey: _navigatorKey,
           scaffoldMessengerKey: _scaffoldMessengerKey,
-          navigatorObservers: <NavigatorObserver>[_routeTracker],
+          navigatorObservers: <NavigatorObserver>[
+            _routeTracker,
+            _routeObserver,
+          ],
           title: 'KopiKita Pre-Order',
           debugShowCheckedModeBanner: false,
           themeMode: _authController.themeMode,
@@ -432,6 +437,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
         cartController: _cartController,
         orderController: _orderController,
         accountController: _accountController,
+        routeObserver: _routeObserver,
       );
     }
     return LoginScreen(authController: _authController);

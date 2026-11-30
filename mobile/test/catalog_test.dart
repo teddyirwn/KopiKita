@@ -1128,9 +1128,14 @@ void main() {
 
         for (final id in const <int>[101, 102, 103]) {
           final priceFinder = find.byKey(Key('menu_price_$id'));
+          final fittedBoxFinder = find.ancestor(
+            of: priceFinder,
+            matching: find.byType(FittedBox),
+          );
           final priceParagraph = tester.renderObject<RenderParagraph>(
             priceFinder,
           );
+          final fittedBoxSize = tester.getSize(fittedBoxFinder.first);
           final painter = TextPainter(
             text: priceParagraph.text,
             textDirection: TextDirection.ltr,
@@ -1139,6 +1144,7 @@ void main() {
           expect(painter.computeLineMetrics().length, 1);
           expect(priceParagraph.didExceedMaxLines, isFalse);
           expect(tester.getSize(priceFinder).height, lessThan(32));
+          expect(fittedBoxSize.width, greaterThanOrEqualTo(80));
         }
         expect(tester.takeException(), isNull);
 

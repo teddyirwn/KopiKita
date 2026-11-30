@@ -111,10 +111,7 @@ class SettingsHubScreen extends StatelessWidget {
       body: SafeArea(
         bottom: !isEmbeddedTab,
         child: ListenableBuilder(
-          listenable: Listenable.merge(<Listenable>[
-            authController,
-            accountController,
-          ]),
+          listenable: authController,
           builder: (context, _) {
             final user = authController.currentUser;
             if (user == null) {

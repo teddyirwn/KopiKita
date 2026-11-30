@@ -701,7 +701,7 @@ void main() {
   group('MOB-04 Widget tests — Checkout flow, business errors & 6-char ticket',
       () {
     testWidgets(
-        'successful checkout clears cart, displays dark 6-char ticket, copies code, and shows shortcut card on home',
+        'successful checkout clears cart, displays dark 6-char ticket, copies code, and updates Status tab badge',
         (WidgetTester tester) async {
       String? copiedClipboardText;
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(

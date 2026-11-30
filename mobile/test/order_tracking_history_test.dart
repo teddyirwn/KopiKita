@@ -1208,7 +1208,7 @@ void main() {
     });
 
     testWidgets(
-        'OutletSelectionScreen auto-refreshes active orders every 5s and stops polling when empty',
+        'MainShellScreen auto-refreshes active orders every 5s and stops polling when empty',
         (WidgetTester tester) async {
       var activePollCount = 0;
 

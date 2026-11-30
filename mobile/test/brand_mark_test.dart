@@ -60,6 +60,13 @@ void main() {
         image.image,
         const AssetImage(KopiKitaBrandMark.logoAssetPath),
       );
+      expect(
+        find.descendant(
+          of: find.byType(KopiKitaBrandMark),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('renders logo AssetImage cleanly in Dark Mode', (
@@ -89,12 +96,20 @@ void main() {
         image.image,
         const AssetImage(KopiKitaBrandMark.logoAssetPath),
       );
+      expect(
+        find.descendant(
+          of: find.byType(KopiKitaBrandMark),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('LoginScreen renders Key(login_brand_mark) in Light and Dark Mode', (
       WidgetTester tester,
     ) async {
       final authController = createTestAuthController();
+      addTearDown(authController.dispose);
       await authController.restoreSession();
 
       await tester.pumpWidget(
@@ -124,8 +139,6 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('login_brand_mark')), findsOneWidget);
       expect(find.byType(KopiKitaBrandMark), findsOneWidget);
-
-      authController.dispose();
     });
   });
 }

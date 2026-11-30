@@ -553,5 +553,202 @@ void main() {
       catalog.dispose();
       auth.dispose();
     });
+
+    testWidgets(
+        'MainShellScreen pauses polling on pushed routes and resumes polling on pop from Settings sub-screens and OrderTicketScreen via RouteObserver',
+        (WidgetTester tester) async {
+      var activeFetches = 0;
+      var serverStatus = 'MENUNGGU';
+
+      Map<String, dynamic> buildOrderJson() => <String, dynamic>{
+            'id': 902,
+            'pickup_code': 'RT902A',
+            'status': serverStatus,
+            'total_amount': 22000,
+            'created_at': '2026-11-30T10:00:00+07:00',
+            'outlet': <String, dynamic>{
+              'id': 1,
+              'code': 'OUT-01',
+              'name': 'KopiKita Sudirman Plaza',
+              'location_detail': 'Lobby Utara',
+            },
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'menu_id': 1,
+                'menu_name_snapshot': 'Es Kopi Susu Gula Aren',
+                'unit_price_snapshot': 22000,
+                'quantity': 1,
+                'subtotal': 22000,
+              },
+            ],
+          };
+
+      final mockHttp = MockClient((request) async {
+        final path = request.url.path;
+        if (path.endsWith('/auth/me')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'data': <String, dynamic>{
+                'id': 1,
+                'name': 'Budi Santoso',
+                'email': 'customer1@kopikita.test',
+                'role': 'customer',
+                'phone_number': '081234567890',
+              },
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/outlets')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'data': <Map<String, dynamic>>[
+                <String, dynamic>{
+                  'id': 1,
+                  'code': 'OUT-01',
+                  'name': 'KopiKita Sudirman Plaza',
+                  'location_detail': 'Lobby Utara',
+                  'open_time': '07:00:00',
+                  'close_time': '17:00:00',
+                  'is_open_now': true,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        if (path.endsWith('/categories')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'data': <dynamic>[]}),
+            200,
+          );
+        }
+        if (path.endsWith('/orders/902')) {
+          return http.Response(
+            jsonEncode(<String, dynamic>{'data': buildOrderJson()}),
+            200,
+          );
+        }
+        if (path.endsWith('/orders')) {
+          final scopeQuery = request.url.queryParameters['scope'] ?? '';
+          if (scopeQuery == 'history') {
+            return http.Response(
+              jsonEncode(<String, dynamic>{'data': <dynamic>[]}),
+              200,
+            );
+          }
+          activeFetches++;
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'data': <Map<String, dynamic>>[buildOrderJson()],
+            }),
+            200,
+          );
+        }
+        return http.Response(jsonEncode(<String, dynamic>{'data': null}), 200);
+      });
+
+      final config = AppConfig(useMockApi: false);
+      final apiClient = ApiClient(config: config, httpClient: mockHttp);
+      final tokenStorage = TokenStorage(useMemoryOnly: true);
+      final auth = AuthController(
+        config: config,
+        apiClient: apiClient,
+        tokenStorage: tokenStorage,
+      );
+      await tokenStorage.saveSession(
+        token: 'tok-route-aware',
+        user: const UserModel(
+          id: 1,
+          name: 'Budi Santoso',
+          email: 'customer1@kopikita.test',
+          role: 'customer',
+          phoneNumber: '081234567890',
+        ),
+      );
+      await auth.restoreSession();
+
+      final catalog = CatalogController(
+        repository: CatalogRepository(apiClient: apiClient),
+        tokenProvider: () => auth.token,
+        onUnauthorized: auth.handleUnauthorized,
+      );
+      final cart = CartController();
+      final orders = OrderController(
+        repository: OrderRepository(apiClient: apiClient),
+        tokenProvider: () => auth.token,
+        onUnauthorized: auth.handleUnauthorized,
+      );
+      final account = AccountController(
+        repository: AccountRepository(apiClient: apiClient),
+        tokenProvider: () => auth.token,
+        onUserUpdated: auth.updateCurrentUser,
+        onUnauthorized: auth.handleUnauthorized,
+        onServerTimeUpdated: auth.updateServerTime,
+      );
+
+      await tester.pumpWidget(
+        KopiKitaApp(
+          authController: auth,
+          catalogController: catalog,
+          cartController: cart,
+          orderController: orders,
+          accountController: account,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(activeFetches, 1);
+
+      // 1) Push EditProfileScreen from Tab 2 (Pengaturan) and stay >5s:
+      // polling pauses while covered, then resumes after popping back.
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings_edit_profile_tile')));
+      await tester.pumpAndSettle();
+      expect(find.byType(EditProfileScreen), findsOneWidget);
+
+      final fetchesWhileEditing = activeFetches;
+      await tester.pump(const Duration(seconds: 6));
+      expect(activeFetches, fetchesWhileEditing);
+
+      serverStatus = 'DIPROSES';
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MainShellScreen), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(activeFetches, fetchesWhileEditing + 1);
+      expect(orders.activeOrders.first.status.apiValue, 'DIPROSES');
+
+      // 2) Push OrderTicketScreen from Tab 1 (Status), leave status unchanged
+      // for >5s, pop back, then advance status on server and verify polling
+      // still fires automatically.
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('order_history_card_902')));
+      await tester.pumpAndSettle();
+      expect(find.byType(OrderTicketScreen), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 6));
+      await tester.tap(find.byTooltip('Kembali'));
+      await tester.pumpAndSettle();
+      final fetchesAfterTicketPop = activeFetches;
+
+      serverStatus = 'SIAP_DIAMBIL';
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(activeFetches, greaterThan(fetchesAfterTicketPop));
+      expect(orders.activeOrders.first.status.apiValue, 'SIAP_DIAMBIL');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      account.dispose();
+      orders.dispose();
+      cart.dispose();
+      catalog.dispose();
+      auth.dispose();
+    });
   });
 }

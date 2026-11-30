@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -33,9 +31,6 @@ class OutletSelectionScreen extends StatefulWidget {
     this.isEmbeddedTab = false,
     this.onOpenAccountSettings,
     this.onRefreshAll,
-    this.onSubRouteChanged,
-    this.activeOrdersPollingInterval = const Duration(seconds: 5),
-    this.enableActiveOrdersAutoPolling = true,
   });
 
   final AuthController authController;
@@ -46,9 +41,6 @@ class OutletSelectionScreen extends StatefulWidget {
   final bool isEmbeddedTab;
   final VoidCallback? onOpenAccountSettings;
   final Future<void> Function()? onRefreshAll;
-  final ValueChanged<bool>? onSubRouteChanged;
-  final Duration activeOrdersPollingInterval;
-  final bool enableActiveOrdersAutoPolling;
 
   @override
   State<OutletSelectionScreen> createState() => _OutletSelectionScreenState();
@@ -93,49 +85,35 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
   }
 
   Future<void> _openOutletCatalog(OutletModel outlet) async {
-    widget.onSubRouteChanged?.call(true);
     widget.catalogController.selectOutlet(outlet);
-    try {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => MenuCatalogScreen(
-            authController: widget.authController,
-            catalogController: widget.catalogController,
-            cartController: widget.cartController,
-            orderController: widget.orderController,
-            onOpenAccountSettings: _openProfileEditor,
-          ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MenuCatalogScreen(
+          authController: widget.authController,
+          catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          orderController: widget.orderController,
+          onOpenAccountSettings: _openProfileEditor,
         ),
-      );
-    } finally {
-      if (mounted) {
-        widget.onSubRouteChanged?.call(false);
-      }
-    }
+      ),
+    );
   }
 
   Future<void> _openCartScreen() async {
-    widget.onSubRouteChanged?.call(true);
-    try {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => CartScreen(
-            authController: widget.authController,
-            catalogController: widget.catalogController,
-            cartController: widget.cartController,
-            orderController: widget.orderController,
-            openedFromHome: true,
-            fallbackOutlet: widget.cartController.outlet ??
-                widget.catalogController.selectedOutlet,
-            onOpenAccountSettings: _openProfileEditor,
-          ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CartScreen(
+          authController: widget.authController,
+          catalogController: widget.catalogController,
+          cartController: widget.cartController,
+          orderController: widget.orderController,
+          openedFromHome: true,
+          fallbackOutlet: widget.cartController.outlet ??
+              widget.catalogController.selectedOutlet,
+          onOpenAccountSettings: _openProfileEditor,
         ),
-      );
-    } finally {
-      if (mounted) {
-        widget.onSubRouteChanged?.call(false);
-      }
-    }
+      ),
+    );
   }
 
   Future<void> _openProfileEditor() async {
@@ -176,7 +154,6 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen> {
         widget.authController,
         widget.catalogController,
         widget.cartController,
-        widget.orderController,
       ]),
       builder: (context, _) {
         final user = widget.authController.currentUser;

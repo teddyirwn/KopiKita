@@ -28,6 +28,7 @@ class MainShellScreen extends StatefulWidget {
     required this.cartController,
     required this.orderController,
     this.accountController,
+    this.routeObserver,
     this.initialTabIndex = 0,
     this.activeOrdersPollingInterval = const Duration(seconds: 5),
     this.enableActiveOrdersAutoPolling = true,
@@ -38,6 +39,7 @@ class MainShellScreen extends StatefulWidget {
   final CartController cartController;
   final OrderController orderController;
   final AccountController? accountController;
+  final RouteObserver<ModalRoute<void>>? routeObserver;
   final int initialTabIndex;
   final Duration activeOrdersPollingInterval;
   final bool enableActiveOrdersAutoPolling;
@@ -47,20 +49,21 @@ class MainShellScreen extends StatefulWidget {
 }
 
 class _MainShellScreenState extends State<MainShellScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RouteAware {
   late int _selectedIndex;
   late final AccountController _accountController;
   late final bool _ownsAccountController;
 
   Timer? _activeOrdersPollingTimer;
   Future<void>? _inFlightActiveOrdersRefresh;
+  ModalRoute<void>? _subscribedRoute;
   bool _isAppResumed = true;
-  bool _hasPushedSubRoute = false;
+  bool _isCoveredByChildRoute = false;
   bool _hasLoadedStatusTab = false;
 
   bool get _isCurrentRoute =>
       mounted &&
-      !_hasPushedSubRoute &&
+      !_isCoveredByChildRoute &&
       (ModalRoute.of(context)?.isCurrent ?? true);
 
   bool get _shouldPollActiveOrders =>
@@ -105,8 +108,52 @@ class _MainShellScreenState extends State<MainShellScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncRouteSubscription();
+  }
+
+  void _syncRouteSubscription() {
+    final route = ModalRoute.of(context);
+    final observer = widget.routeObserver;
+    if (observer == null || route == null) {
+      return;
+    }
+    if (_subscribedRoute == route) {
+      return;
+    }
+    if (_subscribedRoute != null) {
+      observer.unsubscribe(this);
+    }
+    observer.subscribe(this, route);
+    _subscribedRoute = route;
+  }
+
+  @override
+  void didPushNext() {
+    _isCoveredByChildRoute = true;
+    _cancelActiveOrdersPollingTimer();
+  }
+
+  @override
+  void didPopNext() {
+    _isCoveredByChildRoute = false;
+    if (!mounted) {
+      return;
+    }
+    if (_shouldPollActiveOrders && _inFlightActiveOrdersRefresh == null) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant MainShellScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.routeObserver != widget.routeObserver) {
+      oldWidget.routeObserver?.unsubscribe(this);
+      _subscribedRoute = null;
+      _syncRouteSubscription();
+    }
     if (oldWidget.orderController != widget.orderController) {
       oldWidget.orderController.removeListener(_onOrderControllerChanged);
       widget.orderController.addListener(_onOrderControllerChanged);
@@ -136,6 +183,8 @@ class _MainShellScreenState extends State<MainShellScreen>
 
   @override
   void dispose() {
+    widget.routeObserver?.unsubscribe(this);
+    _subscribedRoute = null;
     WidgetsBinding.instance.removeObserver(this);
     _cancelActiveOrdersPollingTimer();
     widget.orderController.removeListener(_onOrderControllerChanged);
@@ -218,34 +267,16 @@ class _MainShellScreenState extends State<MainShellScreen>
     ]);
   }
 
-  void _handleSubRouteChanged(bool pushed) {
-    _hasPushedSubRoute = pushed;
-    if (pushed) {
-      _cancelActiveOrdersPollingTimer();
-    } else if (mounted) {
-      if (_shouldPollActiveOrders) {
-        _scheduleNextActiveOrdersPoll();
-      }
-    }
-  }
-
   Future<void> _openProfileEditor() async {
-    _handleSubRouteChanged(true);
     _accountController.clearFormFeedback();
-    try {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => EditProfileScreen(
-            authController: widget.authController,
-            accountController: _accountController,
-          ),
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EditProfileScreen(
+          authController: widget.authController,
+          accountController: _accountController,
         ),
-      );
-    } finally {
-      if (mounted) {
-        _handleSubRouteChanged(false);
-      }
-    }
+      ),
+    );
   }
 
   void _onDestinationSelected(int index) {
@@ -321,8 +352,6 @@ class _MainShellScreenState extends State<MainShellScreen>
                 isEmbeddedTab: true,
                 onOpenAccountSettings: _openProfileEditor,
                 onRefreshAll: _handleRefreshOutletsAndOrders,
-                onSubRouteChanged: _handleSubRouteChanged,
-                enableActiveOrdersAutoPolling: false,
               ),
               OrderHistoryScreen(
                 authController: widget.authController,

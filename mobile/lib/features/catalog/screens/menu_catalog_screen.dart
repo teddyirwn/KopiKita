@@ -656,20 +656,24 @@ class _OutletHeaderCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
                     if (outlet.locationDetail.isNotEmpty) ...<Widget>[
                       ExcludeSemantics(
-                        child: Icon(
-                          LucideIcons.mapPin,
-                          size: 13,
-                          color: colorScheme.onSurfaceVariant,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(
+                            LucideIcons.mapPin,
+                            size: 13,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 5),
                       Expanded(
                         child: Text(
                           outlet.locationDetail,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall,
                         ),
