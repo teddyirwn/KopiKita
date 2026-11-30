@@ -33,6 +33,8 @@ class AppConfig {
     'MAX_QUANTITY_EXCEEDED',
     'INVALID_STATUS_TRANSITION',
     'ORDER_CANNOT_BE_CANCELLED',
+    'OTP_INVALID',
+    'TOO_MANY_REQUESTS',
   ];
 
   final String apiBaseUrl;
@@ -60,6 +62,23 @@ class AppConfig {
     }
     final lower = trimmed.toLowerCase();
     if (lower.startsWith('http://') || lower.startsWith('https://')) {
+      final uri = Uri.tryParse(trimmed);
+      final baseUri = Uri.tryParse(apiBaseUrl);
+      if (uri != null &&
+          baseUri != null &&
+          baseUri.hasScheme &&
+          baseUri.host.isNotEmpty &&
+          _isLoopbackHost(uri.host) &&
+          uri.path.startsWith('/storage/')) {
+        return Uri(
+          scheme: baseUri.scheme,
+          host: baseUri.host,
+          port: baseUri.hasPort ? baseUri.port : null,
+          path: uri.path,
+          query: uri.hasQuery ? uri.query : null,
+          fragment: uri.hasFragment ? uri.fragment : null,
+        ).toString();
+      }
       return _normalizeMediaUrl(trimmed);
     }
     final normalizedPath = trimmed.startsWith('/') ? trimmed : '/$trimmed';
@@ -68,6 +87,15 @@ class AppConfig {
       return trimmed;
     }
     return baseUri.resolve(normalizedPath).toString();
+  }
+
+  static bool _isLoopbackHost(String host) {
+    final lower = host.toLowerCase();
+    return lower == 'localhost' ||
+        lower == '127.0.0.1' ||
+        lower == '::1' ||
+        lower == '[::1]' ||
+        lower == '0.0.0.0';
   }
 
   /// Ensures `placehold.co` URLs request a raster PNG image instead of the

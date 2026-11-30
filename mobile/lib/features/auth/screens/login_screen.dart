@@ -3,15 +3,19 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../controllers/auth_controller.dart';
+import '../widgets/inline_status_banner.dart';
+import 'forgot_password_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     required this.authController,
+    this.passwordResetTickDuration = const Duration(seconds: 1),
   });
 
   final AuthController authController;
+  final Duration passwordResetTickDuration;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -22,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _obscurePassword = true;
+  String? _successMessage;
 
   @override
   void dispose() {
@@ -32,6 +37,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
+    setState(() {
+      _successMessage = null;
+    });
     widget.authController.clearError();
     if (!_formKey.currentState!.validate()) {
       return;
@@ -55,6 +63,30 @@ class _LoginScreenState extends State<LoginScreen> {
         builder: (_) => RegisterScreen(authController: widget.authController),
       ),
     );
+  }
+
+  Future<void> _openForgotPassword() async {
+    widget.authController.clearError();
+    setState(() {
+      _successMessage = null;
+    });
+    final resetEmail = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => ForgotPasswordScreen(
+          apiClient: widget.authController.apiClient,
+          initialEmail: _emailController.text,
+          tickDuration: widget.passwordResetTickDuration,
+        ),
+      ),
+    );
+    if (resetEmail != null && mounted) {
+      _emailController.text = resetEmail;
+      _passwordController.clear();
+      setState(() {
+        _successMessage =
+            'Kata sandi berhasil direset. Silakan masuk dengan kata sandi baru.';
+      });
+    }
   }
 
   @override
@@ -165,8 +197,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 20),
+                                if (_successMessage != null) ...<Widget>[
+                                  InlineStatusBanner(
+                                    key: const Key('login_reset_success_banner'),
+                                    message: _successMessage!,
+                                    style: statusColors.siapDiambil,
+                                    icon: PhosphorIconsRegular.checkCircle,
+                                  ),
+                                  const SizedBox(height: 16),
+                                ],
                                 if (errorMessage != null) ...<Widget>[
-                                  _ErrorAlertBanner(
+                                  InlineStatusBanner(
                                     message: errorMessage,
                                     style: statusColors.dibatalkan,
                                   ),
@@ -226,7 +267,19 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                Align(
+                                  alignment: Alignment.centerRight,
+                                  child: TextButton(
+                                    key: const Key(
+                                      'go_to_forgot_password_button',
+                                    ),
+                                    onPressed: controller.isLoading
+                                        ? null
+                                        : _openForgotPassword,
+                                    child: const Text('Lupa password?'),
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
                                 FilledButton(
                                   key: const Key('login_submit_button'),
                                   onPressed: controller.isLoading ? null : _submit,
@@ -329,51 +382,6 @@ class _EnvironmentPill extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(
               color: style.foreground,
               fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ErrorAlertBanner extends StatelessWidget {
-  const _ErrorAlertBanner({
-    required this.message,
-    required this.style,
-  });
-
-  final String message;
-  final KopiKitaStatusStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: style.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: style.border),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          ExcludeSemantics(
-            child: Icon(
-              PhosphorIconsRegular.warningCircle,
-              color: style.foreground,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: style.foreground,
-                fontWeight: FontWeight.w600,
-              ),
             ),
           ),
         ],

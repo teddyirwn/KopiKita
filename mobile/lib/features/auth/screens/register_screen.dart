@@ -203,10 +203,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               textInputAction: TextInputAction.done,
                               onFieldSubmitted: (_) => _submit(),
                               style: theme.textTheme.bodyLarge,
-                              validator: AuthController.validatePassword,
+                              validator: AuthController.validateRegistrationPassword,
                               decoration: InputDecoration(
                                 labelText: 'Kata Sandi',
-                                hintText: 'Minimal 6 karakter',
+                                hintText: 'Minimal 8 karakter',
                                 prefixIcon: const ExcludeSemantics(
                                   child: Icon(PhosphorIconsRegular.lockKey),
                                 ),

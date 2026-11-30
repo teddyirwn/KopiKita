@@ -48,7 +48,7 @@ class AuthController extends ChangeNotifier {
 
     final cleaned = trimmed.replaceAll(RegExp(r'[\s\-]'), '');
     final isValid =
-        RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{7,11}$').hasMatch(cleaned);
+        RegExp(r'^(?:\+62|62|0)8[1-9][0-9]{6,11}$').hasMatch(cleaned);
     if (!isValid) {
       return 'Gunakan nomor HP Indonesia yang valid (mis. 081234567890 atau +6281234567890).';
     }
@@ -59,6 +59,9 @@ class AuthController extends ChangeNotifier {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) {
       return 'Email wajib diisi.';
+    }
+    if (trimmed.length > 150) {
+      return 'Email maksimal 150 karakter.';
     }
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(trimmed)) {
       return 'Format email tidak valid.';
@@ -74,6 +77,9 @@ class AuthController extends ChangeNotifier {
     if (trimmed.length < 2) {
       return 'Nama lengkap minimal 2 karakter.';
     }
+    if (trimmed.length > 100) {
+      return 'Nama lengkap maksimal 100 karakter.';
+    }
     return null;
   }
 
@@ -84,6 +90,55 @@ class AuthController extends ChangeNotifier {
     }
     if (raw.length < 6) {
       return 'Kata sandi minimal 6 karakter.';
+    }
+    return null;
+  }
+
+  /// Validates password length on registration (`API_SPECS.md`: min 8).
+  static String? validateRegistrationPassword(String? value) {
+    final raw = value ?? '';
+    if (raw.isEmpty) {
+      return 'Kata sandi wajib diisi.';
+    }
+    if (raw.length < 8) {
+      return 'Kata sandi minimal 8 karakter.';
+    }
+    return null;
+  }
+
+  /// Validates new passwords on reset/change password screens (`API_SPECS.md`: min 8).
+  static String? validateNewPassword(String? value) {
+    final raw = value ?? '';
+    if (raw.isEmpty) {
+      return 'Kata sandi baru wajib diisi.';
+    }
+    if (raw.length < 8) {
+      return 'Kata sandi baru minimal 8 karakter.';
+    }
+    return null;
+  }
+
+  static String? validatePasswordConfirmation(
+    String? value,
+    String newPassword,
+  ) {
+    final raw = value ?? '';
+    if (raw.isEmpty) {
+      return 'Konfirmasi kata sandi wajib diisi.';
+    }
+    if (raw != newPassword) {
+      return 'Konfirmasi kata sandi tidak cocok.';
+    }
+    return null;
+  }
+
+  static String? validateOtp(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return 'Kode OTP wajib diisi.';
+    }
+    if (!RegExp(r'^\d{6}$').hasMatch(trimmed)) {
+      return 'Kode OTP harus terdiri dari 6 digit angka.';
     }
     return null;
   }
@@ -260,6 +315,16 @@ class AuthController extends ChangeNotifier {
       return;
     }
     _serverTime = rawServerTime;
+    notifyListeners();
+  }
+
+  /// Syncs an updated user profile from `AccountController` and persists it locally.
+  Future<void> updateCurrentUser(UserModel updatedUser) async {
+    _currentUser = updatedUser;
+    final activeToken = _token;
+    if (activeToken != null && activeToken.isNotEmpty) {
+      await _tokenStorage.saveSession(token: activeToken, user: updatedUser);
+    }
     notifyListeners();
   }
 

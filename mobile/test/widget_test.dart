@@ -31,6 +31,7 @@ void main() {
   group('Indonesian phone validation', () {
     test('accepts valid 08, +628, and 628 phone formats', () {
       expect(AuthController.validateIndonesianPhone('081234567890'), isNull);
+      expect(AuthController.validateIndonesianPhone('081234567'), isNull);
       expect(AuthController.validateIndonesianPhone('+6281234567890'), isNull);
       expect(AuthController.validateIndonesianPhone('6281234567890'), isNull);
       expect(AuthController.validateIndonesianPhone('0812-3456-7890'), isNull);

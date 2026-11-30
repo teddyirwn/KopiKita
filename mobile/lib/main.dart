@@ -4,6 +4,8 @@ import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme/kopikita_theme.dart';
+import 'features/account/controllers/account_controller.dart';
+import 'features/account/data/account_repository.dart';
 import 'features/auth/controllers/auth_controller.dart';
 import 'features/auth/screens/login_screen.dart';
 import 'features/cart/controllers/cart_controller.dart';
@@ -25,15 +27,18 @@ class KopiKitaApp extends StatefulWidget {
     CatalogController? catalogController,
     CartController? cartController,
     OrderController? orderController,
+    AccountController? accountController,
   })  : _injectedAuthController = authController,
         _injectedCatalogController = catalogController,
         _injectedCartController = cartController,
-        _injectedOrderController = orderController;
+        _injectedOrderController = orderController,
+        _injectedAccountController = accountController;
 
   final AuthController? _injectedAuthController;
   final CatalogController? _injectedCatalogController;
   final CartController? _injectedCartController;
   final OrderController? _injectedOrderController;
+  final AccountController? _injectedAccountController;
 
   @override
   State<KopiKitaApp> createState() => _KopiKitaAppState();
@@ -49,6 +54,8 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
   late final bool _ownsCartController;
   late final OrderController _orderController;
   late final bool _ownsOrderController;
+  late final AccountController _accountController;
+  late final bool _ownsAccountController;
   bool _wasAuthenticated = false;
 
   @override
@@ -108,6 +115,23 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       _ownsOrderController = true;
     }
 
+    if (widget._injectedAccountController != null) {
+      _accountController = widget._injectedAccountController!;
+      _ownsAccountController = false;
+    } else {
+      final accountRepository = AccountRepository(
+        apiClient: _authController.apiClient,
+      );
+      _accountController = AccountController(
+        repository: accountRepository,
+        tokenProvider: () => _authController.token,
+        onUserUpdated: _authController.updateCurrentUser,
+        onUnauthorized: _authController.handleUnauthorized,
+        onServerTimeUpdated: _authController.updateServerTime,
+      );
+      _ownsAccountController = true;
+    }
+
     _wasAuthenticated = _authController.isAuthenticated;
     _authController.addListener(_handleAuthStateChange);
     _catalogController.addListener(_handleCatalogChange);
@@ -131,6 +155,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       _cartController.clear();
       _catalogController.reset();
       _orderController.reset();
+      _accountController.reset();
       _navigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
     _wasAuthenticated = isAuthenticated;
@@ -140,6 +165,9 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
   void dispose() {
     _catalogController.removeListener(_handleCatalogChange);
     _authController.removeListener(_handleAuthStateChange);
+    if (_ownsAccountController) {
+      _accountController.dispose();
+    }
     if (_ownsOrderController) {
       _orderController.dispose();
     }
@@ -189,6 +217,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
         catalogController: _catalogController,
         cartController: _cartController,
         orderController: _orderController,
+        accountController: _accountController,
       );
     }
     return LoginScreen(authController: _authController);

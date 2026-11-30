@@ -3,9 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
+import '../../account/controllers/account_controller.dart';
+import '../../account/data/account_repository.dart';
+import '../../account/screens/account_settings_screen.dart';
+import '../../account/widgets/user_avatar.dart';
 import '../../auth/controllers/auth_controller.dart';
+import '../../auth/models/user_model.dart';
 import '../../cart/controllers/cart_controller.dart';
 import '../../cart/screens/cart_screen.dart';
 import '../../cart/widgets/floating_cart_bar.dart';
@@ -28,6 +34,7 @@ class OutletSelectionScreen extends StatefulWidget {
     required this.catalogController,
     required this.cartController,
     required this.orderController,
+    this.accountController,
     this.activeOrdersPollingInterval = const Duration(seconds: 5),
     this.enableActiveOrdersAutoPolling = true,
   });
@@ -36,6 +43,7 @@ class OutletSelectionScreen extends StatefulWidget {
   final CatalogController catalogController;
   final CartController cartController;
   final OrderController orderController;
+  final AccountController? accountController;
   final Duration activeOrdersPollingInterval;
   final bool enableActiveOrdersAutoPolling;
 
@@ -48,6 +56,8 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
   Timer? _activeOrdersPollingTimer;
   Future<void>? _inFlightActiveOrdersRefresh;
   bool _isAppResumed = true;
+  late final AccountController _accountController;
+  late final bool _ownsAccountController;
 
   bool get _isCurrentRoute =>
       mounted && (ModalRoute.of(context)?.isCurrent ?? true);
@@ -61,6 +71,19 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.accountController != null) {
+      _accountController = widget.accountController!;
+      _ownsAccountController = false;
+    } else {
+      _accountController = AccountController(
+        repository: AccountRepository(apiClient: widget.authController.apiClient),
+        tokenProvider: () => widget.authController.token,
+        onUserUpdated: widget.authController.updateCurrentUser,
+        onUnauthorized: widget.authController.handleUnauthorized,
+        onServerTimeUpdated: widget.authController.updateServerTime,
+      );
+      _ownsAccountController = true;
+    }
     widget.orderController.addListener(_onOrderControllerChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
@@ -105,6 +128,9 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
     WidgetsBinding.instance.removeObserver(this);
     _cancelActiveOrdersPollingTimer();
     widget.orderController.removeListener(_onOrderControllerChanged);
+    if (_ownsAccountController) {
+      _accountController.dispose();
+    }
     super.dispose();
   }
 
@@ -184,6 +210,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
           catalogController: widget.catalogController,
           cartController: widget.cartController,
           orderController: widget.orderController,
+          onOpenAccountSettings: _openAccountSettings,
         ),
       ),
     );
@@ -204,6 +231,23 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
           openedFromHome: true,
           fallbackOutlet: widget.cartController.outlet ??
               widget.catalogController.selectedOutlet,
+          onOpenAccountSettings: _openAccountSettings,
+        ),
+      ),
+    );
+    if (mounted) {
+      _scheduleNextActiveOrdersPoll();
+    }
+  }
+
+  Future<void> _openAccountSettings() async {
+    _cancelActiveOrdersPollingTimer();
+    _accountController.clearFormFeedback();
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AccountSettingsScreen(
+          authController: widget.authController,
+          accountController: _accountController,
         ),
       ),
     );
@@ -384,11 +428,11 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: <Widget>[
                                   _CustomerWelcomeCard(
-                                    name: user.name,
-                                    email: user.email,
-                                    phoneNumber: user.phoneNumber ?? '-',
+                                    user: user,
+                                    appConfig: widget.authController.config,
                                     useMockApi:
                                         widget.authController.useMockApi,
+                                    onOpenSettings: _openAccountSettings,
                                   ),
                                   if (activeOrders.isNotEmpty) ...<Widget>[
                                     const SizedBox(height: 16),
@@ -747,16 +791,16 @@ class _ActiveOrderShortcutCard extends StatelessWidget {
 
 class _CustomerWelcomeCard extends StatelessWidget {
   const _CustomerWelcomeCard({
-    required this.name,
-    required this.email,
-    required this.phoneNumber,
+    required this.user,
+    required this.appConfig,
     required this.useMockApi,
+    required this.onOpenSettings,
   });
 
-  final String name;
-  final String email;
-  final String phoneNumber;
+  final UserModel user;
+  final AppConfig appConfig;
   final bool useMockApi;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -768,121 +812,144 @@ class _CustomerWelcomeCard extends StatelessWidget {
 
     return Card(
       color: colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: colorScheme.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: colorScheme.outline),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const Key('open_account_settings_button'),
+        onTap: onOpenSettings,
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  UserAvatar(
+                    key: const Key('home_user_avatar'),
+                    user: user,
+                    appConfig: appConfig,
+                    size: 48,
                   ),
-                  child: ExcludeSemantics(
-                    child: Icon(
-                      PhosphorIconsRegular.user,
-                      color: colorScheme.onSurface,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          user.name,
+                          style: theme.textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          user.email,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        name,
-                        style: theme.textTheme.titleLarge,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: modeStyle.background,
+                      borderRadius: BorderRadius.circular(9999),
+                      border: Border.all(color: modeStyle.border),
+                    ),
+                    child: Text(
+                      useMockApi ? 'Mock API' : 'Live API',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: modeStyle.foreground,
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(height: 2),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              const Divider(height: 1),
+              const SizedBox(height: 12),
+              Row(
+                children: <Widget>[
+                  Expanded(
+                    child: Wrap(
+                      spacing: 16,
+                      runSpacing: 8,
+                      children: <Widget>[
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            ExcludeSemantics(
+                              child: Icon(
+                                PhosphorIconsRegular.phone,
+                                size: 15,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                user.phoneNumber ?? '-',
+                                style: KopiKitaTypography.tabular(
+                                  theme.textTheme.bodySmall,
+                                ).copyWith(
+                                  color: colorScheme.onSurface,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            ExcludeSemantics(
+                              child: Icon(
+                                PhosphorIconsRegular.clock,
+                                size: 15,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                'Pre-Order 07.00–17.00 WIB',
+                                style: KopiKitaTypography.tabular(
+                                  theme.textTheme.bodySmall,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      ExcludeSemantics(
+                        child: Icon(
+                          PhosphorIconsRegular.gearSix,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
                       Text(
-                        email,
-                        style: theme.textTheme.bodySmall,
+                        'Pengaturan',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ],
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: modeStyle.background,
-                    borderRadius: BorderRadius.circular(9999),
-                    border: Border.all(color: modeStyle.border),
-                  ),
-                  child: Text(
-                    useMockApi ? 'Mock API' : 'Live API',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: modeStyle.foreground,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 16,
-              runSpacing: 8,
-              children: <Widget>[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    ExcludeSemantics(
-                      child: Icon(
-                        PhosphorIconsRegular.phone,
-                        size: 15,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        phoneNumber,
-                        style: KopiKitaTypography.tabular(
-                          theme.textTheme.bodySmall,
-                        ).copyWith(
-                          color: colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    ExcludeSemantics(
-                      child: Icon(
-                        PhosphorIconsRegular.clock,
-                        size: 15,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        'Pre-Order 07.00–17.00 WIB',
-                        style: KopiKitaTypography.tabular(
-                          theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
