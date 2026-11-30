@@ -7,6 +7,7 @@ import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme/kopikita_theme.dart';
+import 'core/widgets/kopikita_brand_mark.dart';
 import 'features/account/controllers/account_controller.dart';
 import 'features/account/data/account_repository.dart';
 import 'features/auth/controllers/auth_controller.dart';
@@ -488,6 +489,8 @@ class _SplashLoadingScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            const KopiKitaBrandMark(size: 64),
+            const SizedBox(height: 18),
             CircularProgressIndicator(color: theme.colorScheme.primary),
             const SizedBox(height: 16),
             Text('Memuat sesi KopiKita...', style: theme.textTheme.bodyMedium),

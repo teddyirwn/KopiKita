@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
+import '../../../core/widgets/kopikita_brand_mark.dart';
 import '../controllers/auth_controller.dart';
 import '../widgets/inline_status_banner.dart';
 import 'forgot_password_screen.dart';
@@ -142,20 +143,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 16),
                       Row(
                         children: <Widget>[
-                          Container(
-                            width: 52,
-                            height: 52,
-                            decoration: BoxDecoration(
-                              color: colorScheme.primary,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: ExcludeSemantics(
-                              child: Icon(
-                                LucideIcons.coffee,
-                                color: colorScheme.onPrimary,
-                                size: 28,
-                              ),
-                            ),
+                          const KopiKitaBrandMark(
+                            key: Key('login_brand_mark'),
+                            size: 52,
                           ),
                           const SizedBox(width: 14),
                           Expanded(
