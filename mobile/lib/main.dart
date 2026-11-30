@@ -15,7 +15,7 @@ import 'features/auth/screens/login_screen.dart';
 import 'features/cart/controllers/cart_controller.dart';
 import 'features/catalog/controllers/catalog_controller.dart';
 import 'features/catalog/data/catalog_repository.dart';
-import 'features/catalog/screens/outlet_selection_screen.dart';
+import 'features/navigation/screens/main_shell_screen.dart';
 import 'features/notifications/controllers/push_notification_controller.dart';
 import 'features/notifications/data/device_token_repository.dart';
 import 'features/notifications/data/push_gateway.dart';
@@ -426,7 +426,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
       return const _SplashLoadingScreen();
     }
     if (_authController.isAuthenticated) {
-      return OutletSelectionScreen(
+      return MainShellScreen(
         authController: _authController,
         catalogController: _catalogController,
         cartController: _cartController,

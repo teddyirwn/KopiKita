@@ -206,8 +206,6 @@ class _CartScreenState extends State<CartScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final statusColors = theme.extension<KopiKitaStatusColors>()!;
-    final isDark = theme.brightness == Brightness.dark;
-    final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
@@ -241,7 +239,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
             title: const Text('Keranjang Belanja'),
             actions: <Widget>[
-              if (cart.isNotEmpty)
+              if (cart.isNotEmpty) ...<Widget>[
                 IconButton(
                   key: const Key('cart_clear_button'),
                   tooltip: 'Kosongkan keranjang',
@@ -254,17 +252,8 @@ class _CartScreenState extends State<CartScreen> {
                       : _confirmClearCart,
                   icon: const Icon(LucideIcons.trash2),
                 ),
-              IconButton(
-                tooltip:
-                    isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () =>
-                    widget.authController.toggleThemeMode(platformBrightness),
-                icon: Icon(
-                  isDark ? LucideIcons.sun : LucideIcons.moon,
-                ),
-              ),
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
+              ],
             ],
           ),
           body: SafeArea(
@@ -828,15 +817,21 @@ class _CartItemCard extends StatelessWidget {
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          RupiahFormatter.format(item.subtotal),
-                          key: Key('cart_item_subtotal_${menu.id}'),
-                          style: KopiKitaTypography.tabular(
-                            theme.textTheme.titleMedium,
-                          ).copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            RupiahFormatter.format(item.subtotal),
+                            key: Key('cart_item_subtotal_${menu.id}'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: KopiKitaTypography.tabular(
+                              theme.textTheme.titleMedium,
+                            ).copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
                       ],
@@ -1151,6 +1146,8 @@ class _PaymentSummaryCard extends StatelessWidget {
                 Text(
                   RupiahFormatter.format(totalAmount),
                   key: const Key('cart_total_amount'),
+                  maxLines: 1,
+                  softWrap: false,
                   style: KopiKitaTypography.tabular(theme.textTheme.titleLarge)
                       .copyWith(fontWeight: FontWeight.w700),
                 ),
@@ -1249,6 +1246,8 @@ class _CartCheckoutBar extends StatelessWidget {
                       ),
                       Text(
                         RupiahFormatter.format(totalAmount),
+                        maxLines: 1,
+                        softWrap: false,
                         style: KopiKitaTypography.tabular(
                           theme.textTheme.titleLarge,
                         ).copyWith(fontWeight: FontWeight.w700),

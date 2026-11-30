@@ -265,8 +265,6 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
         final statusColors = theme.extension<KopiKitaStatusColors>()!;
-        final isDark = theme.brightness == Brightness.dark;
-        final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final order = _resolvedOrder;
         final isCancelling =
             widget.orderController?.isCancellingOrder(order.id) ?? false;
@@ -284,7 +282,7 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
             ),
             title: const Text('Tiket Pesanan'),
             actions: <Widget>[
-              if (widget.orderController != null)
+              if (widget.orderController != null) ...<Widget>[
                 IconButton(
                   key: const Key('order_ticket_refresh_button'),
                   tooltip: 'Segarkan status pesanan',
@@ -301,18 +299,8 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
                         )
                       : const Icon(LucideIcons.refreshCw),
                 ),
-              IconButton(
-                tooltip: isDark
-                    ? 'Beralih ke Mode Terang'
-                    : 'Beralih ke Mode Gelap',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () =>
-                    widget.authController.toggleThemeMode(platformBrightness),
-                icon: Icon(
-                  isDark ? LucideIcons.sun : LucideIcons.moon,
-                ),
-              ),
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
+              ],
             ],
           ),
           body: SafeArea(
@@ -734,6 +722,8 @@ class _TicketItemsSummaryCard extends StatelessWidget {
                 Text(
                   RupiahFormatter.format(order.totalAmount),
                   key: const Key('order_ticket_total_amount'),
+                  maxLines: 1,
+                  softWrap: false,
                   style: KopiKitaTypography.tabular(theme.textTheme.titleLarge)
                       .copyWith(fontWeight: FontWeight.w700),
                 ),
@@ -788,6 +778,8 @@ class _TicketItemRow extends StatelessWidget {
         const SizedBox(width: 12),
         Text(
           RupiahFormatter.format(item.subtotal),
+          maxLines: 1,
+          softWrap: false,
           style: KopiKitaTypography.tabular(theme.textTheme.bodyMedium)
               .copyWith(fontWeight: FontWeight.w700),
         ),

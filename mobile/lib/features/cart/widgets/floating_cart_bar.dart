@@ -15,6 +15,7 @@ class FloatingCartBar extends StatelessWidget {
     required this.totalAmount,
     required this.onTap,
     this.isDifferentOutlet = false,
+    this.includeBottomSafeArea = true,
   });
 
   final OutletModel outlet;
@@ -22,6 +23,7 @@ class FloatingCartBar extends StatelessWidget {
   final int totalAmount;
   final VoidCallback onTap;
   final bool isDifferentOutlet;
+  final bool includeBottomSafeArea;
 
   @override
   Widget build(BuildContext context) {
@@ -37,97 +39,100 @@ class FloatingCartBar extends StatelessWidget {
       outletSubtitle = outlet.name;
     }
 
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Align(
-          alignment: Alignment.topCenter,
-          heightFactor: 1.0,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
-            child: Semantics(
-              button: true,
-              label:
-                  'Buka keranjang, $totalItemCount item, total ${RupiahFormatter.format(totalAmount)}',
-              child: Material(
-                color: colorScheme.primary,
-                elevation: 3,
-                shadowColor:
-                    KopiKitaColors.espressoInk.withValues(alpha: 0.18),
+    final content = Padding(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        8,
+        16,
+        includeBottomSafeArea ? 12 : 10,
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: 1.0,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Semantics(
+            button: true,
+            label:
+                'Buka keranjang, $totalItemCount item, total ${RupiahFormatter.format(totalAmount)}',
+            child: Material(
+              color: colorScheme.primary,
+              elevation: 3,
+              shadowColor: KopiKitaColors.espressoInk.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(16),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const Key('floating_cart_bar'),
+                onTap: onTap,
                 borderRadius: BorderRadius.circular(16),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const Key('floating_cart_bar'),
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(16),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 56),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: <Widget>[
-                          ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons.shoppingBag,
-                              color: colorScheme.onPrimary,
-                              size: 22,
-                            ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons.shoppingBag,
+                            color: colorScheme.onPrimary,
+                            size: 22,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: <Widget>[
-                                Text(
-                                  '$totalItemCount item di keranjang',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: KopiKitaTypography.tabular(
-                                    theme.textTheme.bodyMedium,
-                                  ).copyWith(
-                                    color: colorScheme.onPrimary,
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '$totalItemCount item di keranjang',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: KopiKitaTypography.tabular(
+                                  theme.textTheme.bodyMedium,
+                                ).copyWith(
+                                  color: colorScheme.onPrimary,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                Text(
-                                  outletSubtitle,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: colorScheme.onPrimary
-                                        .withValues(alpha: 0.85),
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              ),
+                              Text(
+                                outletSubtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onPrimary
+                                      .withValues(alpha: 0.85),
+                                  fontWeight: FontWeight.w600,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
-                          Text(
-                            RupiahFormatter.format(totalAmount),
-                            style: KopiKitaTypography.tabular(
-                              theme.textTheme.titleMedium,
-                            ).copyWith(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: colorScheme.onPrimary,
-                            ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          RupiahFormatter.format(totalAmount),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: KopiKitaTypography.tabular(
+                            theme.textTheme.titleMedium,
+                          ).copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colorScheme.onPrimary,
                           ),
-                          const SizedBox(width: 8),
-                          ExcludeSemantics(
-                            child: Icon(
-                              LucideIcons.arrowRight,
-                              color: colorScheme.onPrimary,
-                              size: 18,
-                            ),
+                        ),
+                        const SizedBox(width: 8),
+                        ExcludeSemantics(
+                          child: Icon(
+                            LucideIcons.arrowRight,
+                            color: colorScheme.onPrimary,
+                            size: 18,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -137,5 +142,10 @@ class FloatingCartBar extends StatelessWidget {
         ),
       ),
     );
+
+    if (!includeBottomSafeArea) {
+      return content;
+    }
+    return SafeArea(top: false, child: content);
   }
 }

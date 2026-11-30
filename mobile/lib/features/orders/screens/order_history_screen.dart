@@ -22,6 +22,8 @@ class OrderHistoryScreen extends StatefulWidget {
     this.initialTabIndex = 0,
     this.pollingInterval = const Duration(seconds: 5),
     this.enableAutoPolling = true,
+    this.isEmbeddedTab = false,
+    this.loadOnInit = true,
   });
 
   final AuthController authController;
@@ -29,6 +31,8 @@ class OrderHistoryScreen extends StatefulWidget {
   final int initialTabIndex;
   final Duration pollingInterval;
   final bool enableAutoPolling;
+  final bool isEmbeddedTab;
+  final bool loadOnInit;
 
   @override
   State<OrderHistoryScreen> createState() => _OrderHistoryScreenState();
@@ -53,11 +57,13 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.orderController.addListener(_onOrderControllerChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        unawaited(_refreshAll(silent: false));
-      }
-    });
+    if (widget.loadOnInit) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(_refreshAll(silent: false));
+        }
+      });
+    }
   }
 
   @override
@@ -254,8 +260,6 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
       builder: (context, _) {
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
-        final isDark = theme.brightness == Brightness.dark;
-        final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final activeOrders = widget.orderController.activeOrders;
         final historyOrders = widget.orderController.historyOrders;
 
@@ -265,13 +269,21 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
           child: Scaffold(
             key: const Key('order_history_screen'),
             appBar: AppBar(
-              leading: IconButton(
-                tooltip: 'Kembali',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(LucideIcons.arrowLeft),
+              automaticallyImplyLeading: !widget.isEmbeddedTab,
+              leading: widget.isEmbeddedTab
+                  ? null
+                  : IconButton(
+                      tooltip: 'Kembali',
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(LucideIcons.arrowLeft),
+                    ),
+              title: Text(
+                widget.isEmbeddedTab ? 'Status Pesanan' : 'Pesanan & Riwayat',
               ),
-              title: const Text('Pesanan & Riwayat'),
               actions: <Widget>[
                 IconButton(
                   key: const Key('order_history_refresh_button'),
@@ -282,22 +294,6 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
                   ),
                   onPressed: () => unawaited(_refreshAll()),
                   icon: const Icon(LucideIcons.refreshCw),
-                ),
-                IconButton(
-                  tooltip: isDark
-                      ? 'Beralih ke Mode Terang'
-                      : 'Beralih ke Mode Gelap',
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  onPressed: () =>
-                      widget.authController.toggleThemeMode(platformBrightness),
-                  icon: Icon(
-                    isDark
-                        ? LucideIcons.sun
-                        : LucideIcons.moon,
-                  ),
                 ),
                 const SizedBox(width: 4),
               ],
@@ -319,6 +315,7 @@ class _OrderHistoryScreenState extends State<OrderHistoryScreen>
               ),
             ),
             body: SafeArea(
+              bottom: !widget.isEmbeddedTab,
               child: TabBarView(
                 children: <Widget>[
                   _OrdersListTab(
@@ -543,6 +540,8 @@ class _OrderHistoryCard extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           RupiahFormatter.format(order.items[i].subtotal),
+                          maxLines: 1,
+                          softWrap: false,
                           style: KopiKitaTypography.tabular(
                             theme.textTheme.bodyMedium,
                           ).copyWith(fontWeight: FontWeight.w700),
@@ -589,6 +588,8 @@ class _OrderHistoryCard extends StatelessWidget {
                     Text(
                       RupiahFormatter.format(order.totalAmount),
                       key: Key('order_history_total_${order.id}'),
+                      maxLines: 1,
+                      softWrap: false,
                       style: KopiKitaTypography.tabular(
                         theme.textTheme.titleMedium,
                       ).copyWith(fontWeight: FontWeight.w700),
