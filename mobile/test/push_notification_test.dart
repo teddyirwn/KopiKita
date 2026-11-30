@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -7,7 +8,10 @@ import 'package:http/testing.dart';
 import 'package:mobile/core/config/app_config.dart';
 import 'package:mobile/core/network/api_client.dart';
 import 'package:mobile/core/network/api_exception.dart';
+import 'package:mobile/core/storage/token_storage.dart';
+import 'package:mobile/features/auth/controllers/auth_controller.dart';
 import 'package:mobile/features/notifications/data/device_token_repository.dart';
+import 'package:mobile/features/notifications/data/push_gateway.dart';
 import 'package:mobile/features/notifications/models/device_token_model.dart';
 import 'package:mobile/features/notifications/models/push_notification_payload.dart';
 
@@ -312,6 +316,161 @@ void main() {
         );
         expect(PushNotificationPayload.fromLocalPayloadJson(''), isNull);
         expect(PushNotificationPayload.fromLocalPayloadJson(null), isNull);
+      },
+    );
+  });
+
+  group('MOB-07 FirebasePushGateway safety & AuthController beforeLogout hook', () {
+    test(
+      'FirebasePushGateway degrades safely when Firebase is not configured in test environment',
+      () async {
+        final gateway = FirebasePushGateway();
+        addTearDown(gateway.dispose);
+
+        final initialized = await gateway.initialize();
+        expect(initialized, isFalse);
+        expect(await gateway.hasPermission(), isFalse);
+        expect(await gateway.requestPermission(), isFalse);
+        expect(await gateway.getToken(), isNull);
+        expect(await gateway.getInitialNotification(), isNull);
+
+        expect(
+          FirebasePushGateway.notificationIdFor(
+            PushNotificationPayload.fromRemoteData(
+              data: const <String, dynamic>{
+                'type': 'ORDER_READY',
+                'order_id': '104',
+              },
+            ),
+          ),
+          104,
+        );
+      },
+    );
+
+    test(
+      'FirebasePushGateway reports unsupported on desktop target platforms',
+      () async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        try {
+          final gateway = FirebasePushGateway();
+          addTearDown(gateway.dispose);
+
+          expect(gateway.isSupported, isFalse);
+          expect(gateway.platform, isNull);
+          expect(await gateway.initialize(), isFalse);
+        } finally {
+          debugDefaultTargetPlatformOverride = null;
+        }
+      },
+    );
+
+    test(
+      'AuthController.logout runs beforeLogout strictly before POST /auth/logout and clearSession',
+      () async {
+        final events = <String>[];
+        final mockHttp = MockClient((request) async {
+          events.add('${request.method} ${request.url.path}');
+          if (request.url.path.endsWith('/auth/login')) {
+            return http.Response(
+              jsonEncode(<String, dynamic>{
+                'success': true,
+                'message': 'Login berhasil',
+                'meta': <String, dynamic>{
+                  'server_time': '2026-11-30T09:00:00+07:00',
+                },
+                'data': <String, dynamic>{
+                  'token': 'sanctum_token_order_check',
+                  'user': <String, dynamic>{
+                    'id': 1,
+                    'name': 'Budi Santoso',
+                    'email': 'customer1@kopikita.test',
+                    'phone_number': '081234567890',
+                    'role': 'customer',
+                    'outlet_id': null,
+                  },
+                },
+              }),
+              200,
+            );
+          }
+          return http.Response(
+            jsonEncode(<String, dynamic>{
+              'success': true,
+              'message': 'Logout berhasil',
+              'meta': <String, dynamic>{
+                'server_time': '2026-11-30T09:05:00+07:00',
+              },
+              'data': null,
+            }),
+            200,
+          );
+        });
+
+        final config = AppConfig(apiBaseUrl: 'http://localhost:8000/api/v1');
+        final apiClient = ApiClient(config: config, httpClient: mockHttp);
+        final tokenStorage = TokenStorage(useMemoryOnly: true);
+        final authController = AuthController(
+          config: config,
+          apiClient: apiClient,
+          tokenStorage: tokenStorage,
+        );
+        addTearDown(authController.dispose);
+
+        authController.setBeforeLogoutHook((activeToken) async {
+          events.add('beforeLogout:$activeToken');
+          expect(await tokenStorage.readToken(), activeToken);
+        });
+
+        await authController.restoreSession();
+        final loggedIn = await authController.login(
+          email: 'customer1@kopikita.test',
+          password: 'password',
+        );
+        expect(loggedIn, isTrue);
+
+        await authController.logout();
+
+        expect(events, <String>[
+          'POST /api/v1/auth/login',
+          'beforeLogout:sanctum_token_order_check',
+          'POST /api/v1/auth/logout',
+        ]);
+        expect(authController.isAuthenticated, isFalse);
+        expect(await tokenStorage.readToken(), isNull);
+      },
+    );
+
+    test(
+      'AuthController.logout still completes cleanly if beforeLogout throws',
+      () async {
+        final config = AppConfig(useMockApi: true);
+        final apiClient = ApiClient(config: config);
+        final tokenStorage = TokenStorage(useMemoryOnly: true);
+        final authController = AuthController(
+          config: config,
+          apiClient: apiClient,
+          tokenStorage: tokenStorage,
+          beforeLogout: (_) async {
+            throw Exception('simulated network failure');
+          },
+        );
+        addTearDown(authController.dispose);
+
+        await authController.restoreSession();
+        expect(
+          await authController.login(
+            email: 'customer1@kopikita.test',
+            password: 'password',
+          ),
+          isTrue,
+        );
+
+        await authController.logout();
+
+        expect(authController.isAuthenticated, isFalse);
+        expect(authController.token, isNull);
+        expect(await tokenStorage.readToken(), isNull);
       },
     );
   });
