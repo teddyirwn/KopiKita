@@ -8,6 +8,7 @@ import '../../features/auth/models/user_model.dart';
 import '../../features/catalog/models/category_model.dart';
 import '../../features/catalog/models/menu_model.dart';
 import '../../features/catalog/models/outlet_model.dart';
+import '../../features/notifications/models/device_token_model.dart';
 import '../../features/orders/models/order_item_model.dart';
 import '../../features/orders/models/order_model.dart';
 import '../../features/orders/models/order_status.dart';
@@ -108,6 +109,22 @@ class _MockMenuSeed {
   final int basePrice;
 }
 
+class _MockDeviceTokenRecord {
+  const _MockDeviceTokenRecord({
+    required this.id,
+    required this.userId,
+    required this.token,
+    required this.platform,
+    required this.lastUsedAt,
+  });
+
+  final int id;
+  final int userId;
+  final String token;
+  final String platform;
+  final String lastUsedAt;
+}
+
 /// Central HTTP + In-App Mock API client for KopiKita `/api/v1`.
 class ApiClient {
   ApiClient({
@@ -200,13 +217,23 @@ class ApiClient {
   ];
 
   final Map<String, int> _mockTokens = <String, int>{};
+  final Map<String, _MockDeviceTokenRecord> _mockDeviceTokens =
+      <String, _MockDeviceTokenRecord>{};
   final Map<String, _MockOtpRecord> _mockOtps = <String, _MockOtpRecord>{};
   final List<OrderModel> _mockOrders = <OrderModel>[];
   int _nextMockUserId = 15;
   int _nextMockOrderId = 201;
+  int _nextMockDeviceTokenId = 1;
   int _mockTokenCounter = 1;
 
   List<OrderModel> get mockOrders => List<OrderModel>.unmodifiable(_mockOrders);
+
+  @visibleForTesting
+  Map<String, int> get debugMockDeviceTokenOwners =>
+      Map<String, int>.unmodifiable(<String, int>{
+        for (final entry in _mockDeviceTokens.entries)
+          entry.key: entry.value.userId,
+      });
 
   @visibleForTesting
   String? debugMockOtpFor(String email) {
@@ -943,6 +970,67 @@ class ApiClient {
       extraHeaders: (scenario != null && scenario.isNotEmpty)
           ? <String, String>{'X-Mock-Scenario': scenario}
           : null,
+    );
+
+    return ApiResponse.fromEnvelope<void>(json, (_) {});
+  }
+
+  Future<ApiResponse<DeviceTokenModel>> registerDeviceToken({
+    required String token,
+    required String deviceToken,
+    required String platform,
+  }) async {
+    final trimmedDeviceToken = deviceToken.trim();
+    final normalizedPlatform = platform.trim().toLowerCase();
+
+    if (config.useMockApi) {
+      return _mockRegisterDeviceToken(
+        token: token,
+        deviceToken: trimmedDeviceToken,
+        platform: normalizedPlatform,
+      );
+    }
+
+    final json = await _sendJson(
+      method: 'POST',
+      path: '/device-tokens',
+      token: token,
+      body: <String, dynamic>{
+        'token': trimmedDeviceToken,
+        'platform': normalizedPlatform,
+      },
+    );
+
+    return ApiResponse.fromEnvelope<DeviceTokenModel>(json, (data) {
+      if (data is! Map<String, dynamic>) {
+        throw const ApiException(
+          statusCode: 500,
+          code: 'INVALID_RESPONSE',
+          message: 'Format respons pendaftaran device token tidak valid.',
+        );
+      }
+      return DeviceTokenModel.fromJson(data);
+    });
+  }
+
+  Future<ApiResponse<void>> unregisterDeviceToken({
+    required String token,
+    required String deviceToken,
+  }) async {
+    final trimmedDeviceToken = deviceToken.trim();
+
+    if (config.useMockApi) {
+      return _mockUnregisterDeviceToken(
+        token: token,
+        deviceToken: trimmedDeviceToken,
+      );
+    }
+
+    final json = await _sendJson(
+      method: 'DELETE',
+      path: '/device-tokens',
+      token: token,
+      body: <String, dynamic>{'token': trimmedDeviceToken},
     );
 
     return ApiResponse.fromEnvelope<void>(json, (_) {});
@@ -1860,6 +1948,7 @@ class ApiClient {
     final userId = _mockUsers[userIndex].user.id;
     _mockUsers[userIndex] = _mockUsers[userIndex].copyWith(password: password);
     _mockTokens.removeWhere((_, id) => id == userId);
+    _mockDeviceTokens.removeWhere((_, entry) => entry.userId == userId);
     _mockOtps.remove(normalizedEmail);
 
     return ApiResponse<void>(
@@ -2058,6 +2147,86 @@ class ApiClient {
     return ApiResponse<void>(
       success: true,
       message: 'Password berhasil diperbarui',
+      rawServerTime: _currentWibIso(),
+      data: null,
+    );
+  }
+
+  Future<ApiResponse<DeviceTokenModel>> _mockRegisterDeviceToken({
+    required String token,
+    required String deviceToken,
+    required String platform,
+  }) async {
+    final current = _requireMockCustomerUser(token);
+    final fields = <String, String>{};
+    if (deviceToken.isEmpty) {
+      fields['token'] = 'Token perangkat wajib diisi.';
+    } else if (deviceToken.length < 10) {
+      fields['token'] = 'Token perangkat minimal 10 karakter.';
+    } else if (deviceToken.length > 255) {
+      fields['token'] = 'Token perangkat maksimal 255 karakter.';
+    }
+    if (platform.isEmpty) {
+      fields['platform'] = 'Platform wajib dipilih.';
+    } else if (platform != 'android' && platform != 'ios') {
+      fields['platform'] = 'Platform harus android atau ios.';
+    }
+    if (fields.isNotEmpty) {
+      throw ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Data device token tidak valid.',
+        details: fields,
+      );
+    }
+
+    final nowIso = _currentWibIso();
+    final existing = _mockDeviceTokens[deviceToken];
+    final record = _MockDeviceTokenRecord(
+      id: existing?.id ?? _nextMockDeviceTokenId++,
+      userId: current.id,
+      token: deviceToken,
+      platform: platform,
+      lastUsedAt: nowIso,
+    );
+    _mockDeviceTokens[deviceToken] = record;
+
+    return ApiResponse<DeviceTokenModel>(
+      success: true,
+      message: 'Device token berhasil didaftarkan',
+      rawServerTime: nowIso,
+      data: DeviceTokenModel(
+        id: record.id,
+        platform: record.platform,
+        lastUsedAt: record.lastUsedAt,
+      ),
+    );
+  }
+
+  Future<ApiResponse<void>> _mockUnregisterDeviceToken({
+    required String token,
+    required String deviceToken,
+  }) async {
+    final current = _requireMockCustomerUser(token);
+    if (deviceToken.length < 10 || deviceToken.length > 255) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Token perangkat harus terdiri dari 10 hingga 255 karakter.',
+        details: <String, String>{
+          'token': 'Token perangkat harus terdiri dari 10 hingga 255 karakter.',
+        },
+      );
+    }
+
+    final existing = _mockDeviceTokens[deviceToken];
+    if (existing != null && existing.userId == current.id) {
+      _mockDeviceTokens.remove(deviceToken);
+    }
+
+    return ApiResponse<void>(
+      success: true,
+      message: 'Device token berhasil dihapus',
       rawServerTime: _currentWibIso(),
       data: null,
     );
