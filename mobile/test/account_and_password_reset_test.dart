@@ -393,11 +393,13 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        // Tap welcome card / settings button on OutletSelectionScreen
-        await tester.tap(find.byKey(const Key('open_account_settings_button')));
+        // Open Pengaturan tab -> Edit Profil & Foto
+        await tester.tap(find.byKey(const Key('nav_tab_settings')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('settings_edit_profile_tile')));
         await tester.pumpAndSettle();
 
-        expect(find.text('Pengaturan Akun'), findsOneWidget);
+        expect(find.text('Edit Profil & Foto'), findsOneWidget);
         expect(
           find.text(
             'Nomor ini dipakai barista untuk menghubungi Anda jika ada kendala pesanan',
@@ -477,6 +479,14 @@ void main() {
         expect(harness.authController.currentUser?.profilePhotoUrl, isNull);
         expect(find.text('BU'), findsOneWidget); // Initials for Budi Updated
 
+        // Navigate back to SettingsHubScreen -> open ChangePasswordScreen
+        await tester.tap(find.byTooltip('Kembali'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('settings_change_password_tile')),
+        );
+        await tester.pumpAndSettle();
+
         // Change password: wrong current password shows inline error
         await tester.ensureVisible(
           find.byKey(const Key('current_password_field')),
@@ -516,11 +526,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(harness.authController.isAuthenticated, isTrue);
 
-        // Navigate back and confirm OutletSelectionScreen reflects updated name
-        await tester.ensureVisible(find.byTooltip('Kembali'));
+        // Navigate back to SettingsHubScreen and Tab 0 to confirm updated name
         await tester.tap(find.byTooltip('Kembali'));
         await tester.pumpAndSettle();
         expect(find.text('Budi Updated'), findsOneWidget);
+
+        await tester.tap(find.byKey(const Key('nav_tab_outlets')));
+        await tester.pumpAndSettle();
+        expect(find.text('Halo, Budi Updated'), findsOneWidget);
       },
     );
 

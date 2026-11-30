@@ -828,11 +828,15 @@ void main() {
       await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
       await tester.pumpAndSettle();
 
+      expect(find.byKey(const Key('nav_status_badge')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
+      final createdOrderId = harness.orderController.latestOrder!.id;
       expect(
-        find.byKey(const Key('active_order_shortcut_card')),
+        find.byKey(Key('order_history_card_$createdOrderId')),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const Key('active_order_shortcut_card')));
+      await tester.tap(find.byKey(Key('order_history_card_$createdOrderId')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
 
@@ -1218,23 +1222,26 @@ void main() {
       expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Toggle Dark Mode on OrderTicketScreen and confirm zero overflow.
-      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      // Switch to Dark Mode on OrderTicketScreen and confirm zero overflow.
+      harness.authController.setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(harness.authController.themeMode, ThemeMode.dark);
       expect(tester.takeException(), isNull);
 
-      // Navigate back to OutletSelectionScreen and log out.
+      // Navigate back to MainShellScreen, check Status badge, and log out via Pengaturan tab.
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
       await tester.pumpAndSettle();
 
-      expect(
-        find.byKey(const Key('active_order_shortcut_card')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('nav_status_badge')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('logout_confirm_button')));
       await tester.pumpAndSettle();
 
       expect(harness.orderController.latestOrder, isNull);
@@ -1529,30 +1536,31 @@ void main() {
 
       final activeOrders = harness.orderController.activeOrders;
       expect(activeOrders, hasLength(3));
-      expect(find.byKey(const Key('active_orders_section')), findsOneWidget);
+      expect(find.byKey(const Key('nav_status_badge')), findsOneWidget);
       expect(
         tester
             .widget<Text>(
               find.descendant(
-                of: find.byKey(const Key('active_orders_count_badge')),
+                of: find.byKey(const Key('nav_status_badge')),
                 matching: find.byType(Text),
               ),
             )
             .data,
-        '3 Aktif',
+        '3',
       );
+
+      // Open Status tab to inspect and open all 3 active orders.
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
+      expect(find.text('Aktif (3)'), findsOneWidget);
 
       for (var i = 0; i < activeOrders.length; i++) {
         final order = activeOrders[i];
-        expect(
-          find.byKey(Key('active_order_card_${order.id}')),
-          findsOneWidget,
-        );
-        final tapKey = i == 0
-            ? const Key('active_order_shortcut_card')
-            : Key('active_order_tap_${order.id}');
-        await tester.ensureVisible(find.byKey(tapKey));
-        await tester.tap(find.byKey(tapKey));
+        final cardFinder = find.byKey(Key('order_history_card_${order.id}'));
+        await tester.ensureVisible(cardFinder);
+        await tester.pumpAndSettle();
+        expect(cardFinder, findsOneWidget);
+        await tester.tap(cardFinder);
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('order_ticket_screen')), findsOneWidget);
@@ -1562,19 +1570,23 @@ void main() {
               .data,
           order.pickupCode,
         );
-        expect(find.text('Kembali ke Beranda'), findsOneWidget);
+        expect(find.text('Kembali ke Daftar Pesanan'), findsOneWidget);
 
         await tester.ensureVisible(
           find.byKey(const Key('order_ticket_back_to_catalog_button')),
         );
+        await tester.pumpAndSettle();
         await tester.tap(
           find.byKey(const Key('order_ticket_back_to_catalog_button')),
         );
         await tester.pumpAndSettle();
       }
 
-      // 4th active order checkout is rejected with ACTIVE_ORDER_LIMIT_REACHED.
+      // Return to Outlet & Menu tab: 4th active order checkout is rejected with ACTIVE_ORDER_LIMIT_REACHED.
+      await tester.tap(find.byKey(const Key('nav_tab_outlets')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('outlet_card_1')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('outlet_card_1')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('menu_add_button_1')));
@@ -1591,10 +1603,12 @@ void main() {
       expect(find.text('Batas Pesanan Aktif Tercapai'), findsOneWidget);
       expect(harness.cartController.totalItemCount, 1);
 
-      // Return to OutletSelectionScreen, mark oldest order SELESAI, and refresh.
+      // Return to MainShellScreen, open Status tab, mark oldest order SELESAI, and refresh.
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
       await tester.pumpAndSettle();
 
       final completedOrder = activeOrders.last;
@@ -1603,27 +1617,25 @@ void main() {
         OrderStatus.selesai,
       );
 
-      await tester.ensureVisible(
-        find.byKey(const Key('refresh_active_orders_button')),
-      );
-      await tester.tap(find.byKey(const Key('refresh_active_orders_button')));
+      await tester.tap(find.byKey(const Key('order_history_refresh_button')));
       await tester.pumpAndSettle();
 
       expect(harness.orderController.activeOrders, hasLength(2));
       expect(
-        find.byKey(Key('active_order_card_${completedOrder.id}')),
+        find.byKey(Key('order_history_card_${completedOrder.id}')),
         findsNothing,
       );
+      expect(find.text('Aktif (2)'), findsOneWidget);
       expect(
         tester
             .widget<Text>(
               find.descendant(
-                of: find.byKey(const Key('active_orders_count_badge')),
+                of: find.byKey(const Key('nav_status_badge')),
                 matching: find.byType(Text),
               ),
             )
             .data,
-        '2 Aktif',
+        '2',
       );
 
       harness.dispose();
@@ -1817,18 +1829,37 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('active_orders_section')), findsOneWidget);
-      expect(find.text('3 Aktif'), findsOneWidget);
-      expect(find.byKey(const Key('active_order_card_301')), findsOneWidget);
-      expect(find.byKey(const Key('active_order_card_302')), findsOneWidget);
-      expect(find.byKey(const Key('active_order_card_303')), findsOneWidget);
-      expect(find.byKey(const Key('active_order_card_304')), findsNothing);
+      expect(find.byKey(const Key('nav_status_badge')), findsOneWidget);
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(
+                of: find.byKey(const Key('nav_status_badge')),
+                matching: find.byType(Text),
+              ),
+            )
+            .data,
+        '3',
+      );
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
+      expect(find.text('Aktif (3)'), findsOneWidget);
+      expect(find.byKey(const Key('order_history_card_301')), findsOneWidget);
+      expect(find.byKey(const Key('order_history_card_302')), findsOneWidget);
+      expect(find.byKey(const Key('order_history_card_303')), findsOneWidget);
+      expect(find.byKey(const Key('order_history_card_304')), findsNothing);
       expect(tester.takeException(), isNull);
 
-      // Verify Dark Mode renders cleanly without overflow.
-      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      // Verify Dark Mode renders cleanly without overflow via Pengaturan tab.
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('theme_option_dark')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('theme_option_dark')));
       await tester.pumpAndSettle();
       expect(harness.authController.themeMode, ThemeMode.dark);
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       harness.dispose();

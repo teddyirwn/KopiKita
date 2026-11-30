@@ -15,7 +15,7 @@ import 'package:mobile/features/auth/controllers/auth_controller.dart';
 import 'package:mobile/features/cart/controllers/cart_controller.dart';
 import 'package:mobile/features/catalog/controllers/catalog_controller.dart';
 import 'package:mobile/features/catalog/data/catalog_repository.dart';
-import 'package:mobile/features/catalog/screens/outlet_selection_screen.dart';
+import 'package:mobile/features/navigation/screens/main_shell_screen.dart';
 import 'package:mobile/features/orders/controllers/order_controller.dart';
 import 'package:mobile/features/orders/data/order_repository.dart';
 import 'package:mobile/features/orders/models/order_item_model.dart';
@@ -802,8 +802,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Open OrderHistoryScreen via AppBar button on OutletSelectionScreen.
-      await tester.tap(find.byKey(const Key('outlet_screen_orders_button')));
+      // Open Status tab via bottom NavigationBar.
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('order_history_screen')), findsOneWidget);
@@ -826,10 +826,16 @@ void main() {
         'Rp 38.000',
       );
 
-      // Toggle Dark Mode cleanly without overflow.
-      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      // Switch to Dark Mode via Pengaturan tab and return cleanly without overflow.
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('theme_option_dark')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('theme_option_dark')));
       await tester.pumpAndSettle();
       expect(harness.authController.themeMode, ThemeMode.dark);
+      await tester.tap(find.byKey(const Key('nav_tab_status')));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
       // Tap history order card -> opens OrderTicketScreen with no polling & no cancel button.
@@ -1338,17 +1344,19 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: buildKopiKitaLightTheme(),
-          home: OutletSelectionScreen(
+          home: MainShellScreen(
             authController: harness.authController,
             catalogController: harness.catalogController,
             cartController: harness.cartController,
             orderController: harness.orderController,
+            initialTabIndex: 1,
           ),
         ),
       );
       await tester.pumpAndSettle();
 
       expect(activePollCount, 1);
+      expect(find.byKey(const Key('nav_status_badge')), findsOneWidget);
       expect(
         find.byKey(const Key('order_status_badge_MENUNGGU')),
         findsOneWidget,
@@ -1363,11 +1371,11 @@ void main() {
         findsOneWidget,
       );
 
-      // 5s later: order completed -> disappears from active section and syncs history.
+      // 5s later: order completed -> badge hides, active list empties, and syncs history.
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(activePollCount, 3);
-      expect(find.byKey(const Key('active_orders_section')), findsNothing);
+      expect(find.byKey(const Key('nav_status_badge')), findsNothing);
       expect(harness.orderController.historyOrders, hasLength(1));
 
       // 10s later: zero extra polls because activeOrders is empty.

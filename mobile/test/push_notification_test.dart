@@ -1057,8 +1057,14 @@ void main() {
           1,
         );
 
-        // Logout via UI unregisters device token.
+        // Logout via Pengaturan tab + confirmation dialog unregisters device token.
+        await tester.tap(find.byKey(const Key('nav_tab_settings')));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.byKey(const Key('logout_button')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('logout_button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('logout_confirm_button')));
         await tester.pumpAndSettle();
 
         expect(find.text('Masuk ke Akun Pelanggan'), findsOneWidget);

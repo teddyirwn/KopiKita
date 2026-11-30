@@ -667,20 +667,26 @@ void main() {
       expect(find.byKey(const Key('cart_checkout_button')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Toggle Dark Mode inside CartScreen and verify no overflow.
-      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      // Switch to Dark Mode on CartScreen and verify no overflow.
+      harness.authController.setThemeMode(ThemeMode.dark);
       await tester.pumpAndSettle();
       expect(harness.authController.themeMode, ThemeMode.dark);
       expect(tester.takeException(), isNull);
 
-      // Navigate back to OutletSelectionScreen and logout.
+      // Navigate back to MainShellScreen and logout via Pengaturan tab.
       await tester.tap(find.byTooltip('Kembali'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Kembali ke daftar outlet'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('logout_button')), findsOneWidget);
       await tester.tap(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('logout_confirm_button')));
       await tester.pumpAndSettle();
 
       expect(harness.cartController.isEmpty, isTrue);
