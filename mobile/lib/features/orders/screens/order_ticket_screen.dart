@@ -34,6 +34,11 @@ class OrderTicketScreen extends StatefulWidget {
     this.backButtonIcon = PhosphorIconsRegular.coffee,
   });
 
+  static String routeNameFor(int orderId) => 'order_ticket_$orderId';
+
+  static RouteSettings routeSettings(int orderId) =>
+      RouteSettings(name: routeNameFor(orderId));
+
   final AuthController authController;
   final OrderModel order;
   final OrderController? orderController;

@@ -260,6 +260,7 @@ class _OutletSelectionScreenState extends State<OutletSelectionScreen>
     _cancelActiveOrdersPollingTimer();
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: OrderTicketScreen.routeSettings(order.id),
         builder: (_) => OrderTicketScreen(
           authController: widget.authController,
           orderController: widget.orderController,

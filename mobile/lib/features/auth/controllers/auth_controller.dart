@@ -12,11 +12,13 @@ class AuthController extends ChangeNotifier {
     required this._config,
     required this._apiClient,
     required this._tokenStorage,
+    this._beforeLogout,
   });
 
   final AppConfig _config;
   final ApiClient _apiClient;
   final TokenStorage _tokenStorage;
+  Future<void> Function(String activeToken)? _beforeLogout;
 
   UserModel? _currentUser;
   String? _token;
@@ -38,6 +40,12 @@ class AuthController extends ChangeNotifier {
   ApiClient get apiClient => _apiClient;
   AppConfig get config => _config;
   ThemeMode get themeMode => _themeMode;
+
+  void setBeforeLogoutHook(
+    Future<void> Function(String activeToken)? hook,
+  ) {
+    _beforeLogout = hook;
+  }
 
   /// Validates mandatory Indonesian mobile numbers (`08...`, `+628...`, or `628...`).
   static String? validateIndonesianPhone(String? value) {
@@ -259,6 +267,14 @@ class AuthController extends ChangeNotifier {
     try {
       final activeToken = _token;
       if (activeToken != null && activeToken.isNotEmpty) {
+        final beforeLogout = _beforeLogout;
+        if (beforeLogout != null) {
+          try {
+            await beforeLogout(activeToken);
+          } catch (_) {
+            // Best-effort cleanup (e.g. FCM unregister) must never block logout.
+          }
+        }
         try {
           await _apiClient.logout(activeToken);
         } on ApiException {

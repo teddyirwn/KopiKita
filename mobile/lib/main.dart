@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
@@ -12,8 +15,12 @@ import 'features/cart/controllers/cart_controller.dart';
 import 'features/catalog/controllers/catalog_controller.dart';
 import 'features/catalog/data/catalog_repository.dart';
 import 'features/catalog/screens/outlet_selection_screen.dart';
+import 'features/notifications/controllers/push_notification_controller.dart';
+import 'features/notifications/data/device_token_repository.dart';
+import 'features/notifications/data/push_gateway.dart';
 import 'features/orders/controllers/order_controller.dart';
 import 'features/orders/data/order_repository.dart';
+import 'features/orders/screens/order_ticket_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,24 +35,34 @@ class KopiKitaApp extends StatefulWidget {
     CartController? cartController,
     OrderController? orderController,
     AccountController? accountController,
+    PushGateway? pushGateway,
+    PushNotificationController? pushNotificationController,
   })  : _injectedAuthController = authController,
         _injectedCatalogController = catalogController,
         _injectedCartController = cartController,
         _injectedOrderController = orderController,
-        _injectedAccountController = accountController;
+        _injectedAccountController = accountController,
+        _injectedPushGateway = pushGateway,
+        _injectedPushNotificationController = pushNotificationController;
 
   final AuthController? _injectedAuthController;
   final CatalogController? _injectedCatalogController;
   final CartController? _injectedCartController;
   final OrderController? _injectedOrderController;
   final AccountController? _injectedAccountController;
+  final PushGateway? _injectedPushGateway;
+  final PushNotificationController? _injectedPushNotificationController;
 
   @override
   State<KopiKitaApp> createState() => _KopiKitaAppState();
 }
 
-class _KopiKitaAppState extends State<KopiKitaApp> {
+class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+  final _ActiveRouteTracker _routeTracker = _ActiveRouteTracker();
+
   late final AuthController _authController;
   late final bool _ownsAuthController;
   late final CatalogController _catalogController;
@@ -56,11 +73,18 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
   late final bool _ownsOrderController;
   late final AccountController _accountController;
   late final bool _ownsAccountController;
+  late final PushNotificationController _pushNotificationController;
+  late final bool _ownsPushNotificationController;
+
   bool _wasAuthenticated = false;
+  bool _wasInitializing = true;
+  int? _openingOrderId;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
     if (widget._injectedAuthController != null) {
       _authController = widget._injectedAuthController!;
       _ownsAuthController = false;
@@ -132,9 +156,63 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       _ownsAccountController = true;
     }
 
+    if (widget._injectedPushNotificationController != null) {
+      _pushNotificationController = widget._injectedPushNotificationController!;
+      _ownsPushNotificationController = false;
+    } else {
+      final deviceTokenRepository = DeviceTokenRepository(
+        apiClient: _authController.apiClient,
+      );
+      _pushNotificationController = PushNotificationController(
+        gateway: widget._injectedPushGateway ?? FirebasePushGateway(),
+        repository: deviceTokenRepository,
+        isInitializingProvider: () => _authController.isInitializing,
+        isAuthenticatedProvider: () => _authController.isAuthenticated,
+        currentUserIdProvider: () => _authController.currentUser?.id,
+        tokenProvider: () => _authController.token,
+        onRefreshActiveOrders: () =>
+            _orderController.loadActiveOrders(forceRefresh: true, silent: true),
+        onRefreshOrderDetail: (orderId) =>
+            _orderController.fetchOrderDetail(orderId),
+        onOpenOrderTicket: _scheduleOpenOrderTicketFromNotification,
+      );
+      _ownsPushNotificationController = true;
+    }
+
+    _authController.setBeforeLogoutHook(
+      _pushNotificationController.unregisterCurrentTokenBestEffort,
+    );
+
     _wasAuthenticated = _authController.isAuthenticated;
+    _wasInitializing = _authController.isInitializing;
     _authController.addListener(_handleAuthStateChange);
     _catalogController.addListener(_handleCatalogChange);
+
+    unawaited(_initializePushNotifications());
+  }
+
+  Future<void> _initializePushNotifications() async {
+    await _pushNotificationController.initialize();
+    if (!mounted) {
+      return;
+    }
+    if (!_authController.isInitializing) {
+      if (_authController.isAuthenticated) {
+        unawaited(
+          _pushNotificationController.syncForAuthenticatedSession(
+            requestPermissionIfNeeded: true,
+          ),
+        );
+      }
+      _pushNotificationController.flushPendingDeepLink();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_pushNotificationController.handleAppResumed());
+    }
   }
 
   void _handleCatalogChange() {
@@ -151,20 +229,153 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
 
   void _handleAuthStateChange() {
     final isAuthenticated = _authController.isAuthenticated;
+    final isInitializing = _authController.isInitializing;
+
     if (_wasAuthenticated && !isAuthenticated) {
+      _pushNotificationController.clearSessionState();
       _cartController.clear();
       _catalogController.reset();
       _orderController.reset();
       _accountController.reset();
       _navigatorKey.currentState?.popUntil((route) => route.isFirst);
     }
+
+    if (!isInitializing) {
+      if (isAuthenticated && (!_wasAuthenticated || _wasInitializing)) {
+        unawaited(
+          _pushNotificationController.syncForAuthenticatedSession(
+            requestPermissionIfNeeded: true,
+          ),
+        );
+      }
+      _pushNotificationController.flushPendingDeepLink();
+    }
+
     _wasAuthenticated = isAuthenticated;
+    _wasInitializing = isInitializing;
+  }
+
+  Future<void> _scheduleOpenOrderTicketFromNotification(int orderId) {
+    final completer = Completer<void>();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        completer.complete();
+        return;
+      }
+      unawaited(
+        _openOrderTicketFromNotification(orderId).whenComplete(() {
+          if (!completer.isCompleted) {
+            completer.complete();
+          }
+        }),
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+    return completer.future;
+  }
+
+  Future<void> _openOrderTicketFromNotification(int orderId) async {
+    if (!mounted ||
+        _authController.isInitializing ||
+        !_authController.isAuthenticated) {
+      return;
+    }
+    if (_openingOrderId == orderId) {
+      return;
+    }
+
+    final targetRouteName = OrderTicketScreen.routeNameFor(orderId);
+    if (_routeTracker.currentRouteName == targetRouteName) {
+      unawaited(_orderController.fetchOrderDetail(orderId));
+      return;
+    }
+
+    _openingOrderId = orderId;
+    try {
+      final cached = _orderController.findOrderById(orderId);
+      if (cached != null) {
+        unawaited(_orderController.fetchOrderDetail(orderId));
+        final navigator = _navigatorKey.currentState;
+        if (navigator == null || !mounted || !_authController.isAuthenticated) {
+          return;
+        }
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(
+              settings: OrderTicketScreen.routeSettings(cached.id),
+              builder: (_) => OrderTicketScreen(
+                authController: _authController,
+                orderController: _orderController,
+                order: cached,
+                refreshOnInit: true,
+                backButtonLabel: 'Kembali ke Beranda',
+                backButtonIcon: PhosphorIconsRegular.storefront,
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+
+      final fetched = await _orderController.fetchOrderDetail(orderId);
+      if (!mounted || !_authController.isAuthenticated) {
+        return;
+      }
+      if (_routeTracker.currentRouteName == targetRouteName) {
+        return;
+      }
+
+      if (fetched != null) {
+        final navigator = _navigatorKey.currentState;
+        if (navigator == null) {
+          return;
+        }
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(
+              settings: OrderTicketScreen.routeSettings(fetched.id),
+              builder: (_) => OrderTicketScreen(
+                authController: _authController,
+                orderController: _orderController,
+                order: fetched,
+                refreshOnInit: false,
+                backButtonLabel: 'Kembali ke Beranda',
+                backButtonIcon: PhosphorIconsRegular.storefront,
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+
+      _scaffoldMessengerKey.currentState?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Gagal membuka detail pesanan. Tarik untuk menyegarkan daftar pesanan.',
+          ),
+        ),
+      );
+      unawaited(
+        _orderController.loadActiveOrders(forceRefresh: true, silent: true),
+      );
+    } finally {
+      if (_openingOrderId == orderId) {
+        _openingOrderId = null;
+      }
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _catalogController.removeListener(_handleCatalogChange);
     _authController.removeListener(_handleAuthStateChange);
+    if (!_ownsAuthController) {
+      _authController.setBeforeLogoutHook(null);
+    }
+    if (_ownsPushNotificationController) {
+      unawaited(_pushNotificationController.dispose());
+    }
     if (_ownsAccountController) {
       _accountController.dispose();
     }
@@ -191,6 +402,8 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
         final disableAnimations = MediaQuery.disableAnimationsOf(context);
         return MaterialApp(
           navigatorKey: _navigatorKey,
+          scaffoldMessengerKey: _scaffoldMessengerKey,
+          navigatorObservers: <NavigatorObserver>[_routeTracker],
           title: 'KopiKita Pre-Order',
           debugShowCheckedModeBanner: false,
           themeMode: _authController.themeMode,
@@ -221,6 +434,46 @@ class _KopiKitaAppState extends State<KopiKitaApp> {
       );
     }
     return LoginScreen(authController: _authController);
+  }
+}
+
+class _ActiveRouteTracker extends NavigatorObserver {
+  final List<Route<dynamic>> _routeStack = <Route<dynamic>>[];
+
+  String? get currentRouteName =>
+      _routeStack.isEmpty ? null : _routeStack.last.settings.name;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routeStack.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routeStack.remove(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routeStack.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (oldRoute != null) {
+      final index = _routeStack.indexOf(oldRoute);
+      if (index != -1) {
+        if (newRoute != null) {
+          _routeStack[index] = newRoute;
+        } else {
+          _routeStack.removeAt(index);
+        }
+        return;
+      }
+    }
+    if (newRoute != null) {
+      _routeStack.add(newRoute);
+    }
   }
 }
 
