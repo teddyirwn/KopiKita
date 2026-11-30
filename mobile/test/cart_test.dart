@@ -653,6 +653,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.byKey(const Key('menu_add_button_2')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('menu_add_button_2')));
       await tester.pumpAndSettle();
 

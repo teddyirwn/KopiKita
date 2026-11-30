@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,6 +13,7 @@ import 'package:mobile/core/storage/token_storage.dart';
 import 'package:mobile/core/theme/kopikita_theme.dart';
 import 'package:mobile/core/utils/rupiah_formatter.dart';
 import 'package:mobile/features/auth/controllers/auth_controller.dart';
+import 'package:mobile/features/cart/controllers/cart_controller.dart';
 import 'package:mobile/features/catalog/controllers/catalog_controller.dart';
 import 'package:mobile/features/catalog/data/catalog_repository.dart';
 import 'package:mobile/features/catalog/models/category_model.dart';
@@ -923,14 +925,281 @@ void main() {
       expect(find.text('KopiKita Kuningan Tower'), findsOneWidget);
       expect(harness.catalogController.selectedOutlet?.id, 2);
 
-      // Toggle dark mode via AppBar icon button.
-      await tester.tap(find.byTooltip('Beralih ke Mode Gelap'));
+      // Theme toggle moved out of MenuCatalogScreen AppBar; switching to Dark Mode
+      // via AuthController still renders MenuCatalogScreen cleanly.
+      harness.authController.toggleThemeMode(Brightness.light);
       await tester.pumpAndSettle();
 
       expect(harness.authController.themeMode, ThemeMode.dark);
-      expect(find.byTooltip('Beralih ke Mode Terang'), findsOneWidget);
+      expect(find.byIcon(LucideIcons.sun), findsNothing);
+      expect(tester.takeException(), isNull);
 
       harness.dispose();
+    });
+
+    testWidgets(
+        'renders clean AppBar without theme toggle and full non-truncated outlet header card at 360x800 and 375x812 (Light & Dark)',
+        (WidgetTester tester) async {
+      addTearDown(tester.view.reset);
+
+      for (final viewport in const <Size>[
+        Size(360, 800),
+        Size(375, 812),
+        Size(760, 900),
+      ]) {
+        for (final themeMode in const <ThemeMode>[
+          ThemeMode.light,
+          ThemeMode.dark,
+        ]) {
+          tester.view.physicalSize = viewport;
+          tester.view.devicePixelRatio = 1.0;
+
+          final harness = await _createAuthenticatedHarness();
+          if (themeMode == ThemeMode.dark) {
+            harness.authController.toggleThemeMode(Brightness.light);
+          } else {
+            harness.authController.toggleThemeMode(Brightness.dark);
+          }
+
+          await tester.pumpWidget(
+            KopiKitaApp(
+              authController: harness.authController,
+              catalogController: harness.catalogController,
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await tester.tap(find.byKey(const Key('outlet_card_1')));
+          await tester.pumpAndSettle();
+
+          expect(
+            find.descendant(
+              of: find.byType(AppBar),
+              matching: find.text('Katalog Menu'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.byKey(const Key('catalog_cart_button')), findsOneWidget);
+          expect(find.byIcon(LucideIcons.sun), findsNothing);
+          expect(find.byIcon(LucideIcons.moon), findsNothing);
+
+          expect(find.byKey(const Key('outlet_switcher_button')), findsOneWidget);
+          final nameFinder = find.byKey(const Key('catalog_outlet_name'));
+          final hoursFinder = find.byKey(const Key('catalog_outlet_hours'));
+          expect(nameFinder, findsOneWidget);
+          expect(hoursFinder, findsOneWidget);
+
+          expect(tester.widget<Text>(nameFinder).data, 'KopiKita Sudirman Plaza');
+          expect(
+            tester.widget<Text>(hoursFinder).data,
+            'OUT-01 • 07.00–17.00 WIB',
+          );
+
+          final nameParagraph = tester.renderObject<RenderParagraph>(nameFinder);
+          final hoursParagraph =
+              tester.renderObject<RenderParagraph>(hoursFinder);
+          expect(nameParagraph.didExceedMaxLines, isFalse);
+          expect(hoursParagraph.didExceedMaxLines, isFalse);
+          expect(tester.takeException(), isNull);
+
+          await tester.tap(find.byKey(const Key('outlet_switcher_button')));
+          await tester.pumpAndSettle();
+          expect(find.text('Ganti Outlet KopiKita'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pumpAndSettle();
+          harness.dispose();
+        }
+      }
+    });
+
+    testWidgets(
+        'MenuItemCard renders Rupiah price strictly on 1 single line at 360x800 and 2-column >=760 in Light & Dark Mode',
+        (WidgetTester tester) async {
+      addTearDown(tester.view.reset);
+
+      const menuRegular = MenuModel(
+        id: 101,
+        code: 'MN-101',
+        name: 'Es Kopi Susu Gula Aren',
+        description: 'Espresso house blend dengan gula aren organik.',
+        basePrice: 22000,
+        imageUrl: null,
+        isAvailable: true,
+        category: CategoryModel(
+          id: 1,
+          slug: 'kopi-susu',
+          name: 'Kopi Susu',
+          icon: 'coffee',
+        ),
+      );
+      const menuHighPrice = MenuModel(
+        id: 102,
+        code: 'MN-102',
+        name: 'Paket Kopi Literan Premium',
+        description: 'Botol 1 liter untuk dinikmati bersama rekan kerja.',
+        basePrice: 125000,
+        imageUrl: null,
+        isAvailable: true,
+        category: CategoryModel(
+          id: 1,
+          slug: 'kopi-susu',
+          name: 'Kopi Susu',
+          icon: 'coffee',
+        ),
+      );
+      const menuMaxQty = MenuModel(
+        id: 103,
+        code: 'MN-103',
+        name: 'Cold Brew Reserve Single Origin',
+        description: 'Diseduh dingin 18 jam dari biji Arabika pilihan.',
+        basePrice: 125000,
+        imageUrl: null,
+        isAvailable: true,
+        category: CategoryModel(
+          id: 2,
+          slug: 'kopi-klasik',
+          name: 'Kopi Klasik',
+          icon: 'coffee-bean',
+        ),
+      );
+
+      for (final themeData in <ThemeData>[
+        buildKopiKitaLightTheme(),
+        buildKopiKitaDarkTheme(),
+      ]) {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeData,
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: <Widget>[
+                    MenuItemCard(
+                      menu: menuRegular,
+                      isOutletOpen: true,
+                      resolvedImageUrl: null,
+                      quantity: 0,
+                      onAddPressed: () {},
+                    ),
+                    const SizedBox(height: 12),
+                    MenuItemCard(
+                      menu: menuHighPrice,
+                      isOutletOpen: true,
+                      resolvedImageUrl: null,
+                      quantity: 0,
+                      onAddPressed: () {},
+                    ),
+                    const SizedBox(height: 12),
+                    MenuItemCard(
+                      menu: menuMaxQty,
+                      isOutletOpen: true,
+                      resolvedImageUrl: null,
+                      quantity: 5,
+                      onAddPressed: () {},
+                      onIncrement: () {},
+                      onDecrement: () {},
+                      onMaxLimitTap: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('menu_price_101')), findsOneWidget);
+        expect(find.byKey(const Key('menu_price_102')), findsOneWidget);
+        expect(find.byKey(const Key('menu_price_103')), findsOneWidget);
+        expect(
+          find.byKey(const Key('menu_stepper_max_hint_103')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(CartController.maxQuantityFeedbackMessage),
+          findsOneWidget,
+        );
+
+        for (final id in const <int>[101, 102, 103]) {
+          final priceFinder = find.byKey(Key('menu_price_$id'));
+          final priceParagraph = tester.renderObject<RenderParagraph>(
+            priceFinder,
+          );
+          final painter = TextPainter(
+            text: priceParagraph.text,
+            textDirection: TextDirection.ltr,
+            maxLines: priceParagraph.maxLines,
+          )..layout(maxWidth: priceParagraph.constraints.maxWidth);
+          expect(painter.computeLineMetrics().length, 1);
+          expect(priceParagraph.didExceedMaxLines, isFalse);
+          expect(tester.getSize(priceFinder).height, lessThan(32));
+        }
+        expect(tester.takeException(), isNull);
+
+        // Verify 2-column layout at 760px width without overflow or wrapping.
+        tester.view.physicalSize = const Size(760, 800);
+        tester.view.devicePixelRatio = 1.0;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: themeData,
+            home: Scaffold(
+              body: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Expanded(
+                      child: MenuItemCard(
+                        menu: menuRegular,
+                        isOutletOpen: true,
+                        resolvedImageUrl: null,
+                        quantity: 0,
+                        onAddPressed: () {},
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: MenuItemCard(
+                        menu: menuMaxQty,
+                        isOutletOpen: true,
+                        resolvedImageUrl: null,
+                        quantity: 5,
+                        onAddPressed: () {},
+                        onIncrement: () {},
+                        onDecrement: () {},
+                        onMaxLimitTap: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        for (final id in const <int>[101, 103]) {
+          final priceFinder = find.byKey(Key('menu_price_$id'));
+          final priceParagraph = tester.renderObject<RenderParagraph>(
+            priceFinder,
+          );
+          final painter = TextPainter(
+            text: priceParagraph.text,
+            textDirection: TextDirection.ltr,
+            maxLines: priceParagraph.maxLines,
+          )..layout(maxWidth: priceParagraph.constraints.maxWidth);
+          expect(painter.computeLineMetrics().length, 1);
+          expect(priceParagraph.didExceedMaxLines, isFalse);
+          expect(tester.getSize(priceFinder).height, lessThan(32));
+        }
+        expect(tester.takeException(), isNull);
+      }
     });
   });
 }

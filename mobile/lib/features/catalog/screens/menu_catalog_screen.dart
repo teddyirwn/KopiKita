@@ -184,8 +184,6 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final statusColors = theme.extension<KopiKitaStatusColors>()!;
-    final isDark = theme.brightness == Brightness.dark;
-    final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
@@ -220,70 +218,13 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            titleSpacing: 0,
             leading: IconButton(
               tooltip: 'Kembali ke daftar outlet',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => Navigator.of(context).pop(),
               icon: const Icon(LucideIcons.arrowLeft),
             ),
-            title: Semantics(
-              button: true,
-              label: 'Ganti outlet, aktif ${activeOutlet.name}',
-              child: InkWell(
-                key: const Key('outlet_switcher_button'),
-                onTap: () => _openOutletSwitcher(activeOutlet),
-                borderRadius: BorderRadius.circular(12),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                activeOutlet.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              Text(
-                                '${activeOutlet.code} • ${activeOutlet.formattedOperatingHours}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: KopiKitaTypography.tabular(
-                                  theme.textTheme.bodySmall,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        OutletStatusBadge(isOpenNow: activeOutlet.isOpenNow),
-                        const SizedBox(width: 4),
-                        ExcludeSemantics(
-                          child: Icon(
-                            LucideIcons.chevronDown,
-                            size: 16,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            title: const Text('Katalog Menu'),
             actions: <Widget>[
               IconButton(
                 key: const Key('catalog_cart_button'),
@@ -305,17 +246,6 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                     ),
                   ),
                   child: const Icon(LucideIcons.shoppingBag),
-                ),
-              ),
-              IconButton(
-                tooltip: isDark
-                    ? 'Beralih ke Mode Terang'
-                    : 'Beralih ke Mode Gelap',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () =>
-                    widget.authController.toggleThemeMode(platformBrightness),
-                icon: Icon(
-                  isDark ? LucideIcons.sun : LucideIcons.moon,
                 ),
               ),
               const SizedBox(width: 4),
@@ -342,13 +272,26 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: <Widget>[
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  8,
+                                  16,
+                                  0,
+                                ),
+                                child: _OutletHeaderCard(
+                                  outlet: activeOutlet,
+                                  onSwitchOutlet: () =>
+                                      _openOutletSwitcher(activeOutlet),
+                                ),
+                              ),
                               if (!activeOutlet.isOpenNow)
                                 Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     16,
                                     8,
                                     16,
-                                    4,
+                                    0,
                                   ),
                                   child: OutletClosedBanner(
                                     key: const Key('outlet_closed_banner'),
@@ -359,9 +302,9 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
                               Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
-                                  12,
-                                  16,
                                   10,
+                                  16,
+                                  8,
                                 ),
                                 child: TextField(
                                   key: const Key('menu_search_field'),
@@ -629,6 +572,132 @@ class _MenuCatalogScreenState extends State<MenuCatalogScreen> {
           );
         },
         childCount: rowCount,
+      ),
+    );
+  }
+}
+
+class _OutletHeaderCard extends StatelessWidget {
+  const _OutletHeaderCard({
+    required this.outlet,
+    required this.onSwitchOutlet,
+  });
+
+  final OutletModel outlet;
+  final VoidCallback onSwitchOutlet;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final accentColor = isDark ? colorScheme.primary : KopiKitaColors.mango700;
+
+    return Semantics(
+      button: true,
+      label: 'Ganti outlet, aktif ${outlet.name}',
+      child: Card(
+        color: colorScheme.surfaceContainerHighest,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('outlet_switcher_button'),
+          onTap: onSwitchOutlet,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons.clock,
+                        size: 14,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '${outlet.code} • ${outlet.formattedOperatingHours}',
+                            key: const Key('catalog_outlet_hours'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: KopiKitaTypography.tabular(
+                              theme.textTheme.bodySmall,
+                            ).copyWith(
+                              color: colorScheme.onSurface,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutletStatusBadge(isOpenNow: outlet.isOpenNow),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  outlet.name,
+                  key: const Key('catalog_outlet_name'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: <Widget>[
+                    if (outlet.locationDetail.isNotEmpty) ...<Widget>[
+                      ExcludeSemantics(
+                        child: Icon(
+                          LucideIcons.mapPin,
+                          size: 13,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          outlet.locationDetail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Ganti',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: accentColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    ExcludeSemantics(
+                      child: Icon(
+                        LucideIcons.chevronDown,
+                        size: 15,
+                        color: accentColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
