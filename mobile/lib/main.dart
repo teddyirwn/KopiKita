@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'core/config/app_config.dart';
 import 'core/network/api_client.dart';
 import 'core/storage/token_storage.dart';
 import 'core/theme/kopikita_theme.dart';
+import 'core/widgets/kopikita_brand_mark.dart';
 import 'features/account/controllers/account_controller.dart';
 import 'features/account/data/account_repository.dart';
 import 'features/auth/controllers/auth_controller.dart';
@@ -14,7 +15,7 @@ import 'features/auth/screens/login_screen.dart';
 import 'features/cart/controllers/cart_controller.dart';
 import 'features/catalog/controllers/catalog_controller.dart';
 import 'features/catalog/data/catalog_repository.dart';
-import 'features/catalog/screens/outlet_selection_screen.dart';
+import 'features/navigation/screens/main_shell_screen.dart';
 import 'features/notifications/controllers/push_notification_controller.dart';
 import 'features/notifications/data/device_token_repository.dart';
 import 'features/notifications/data/push_gateway.dart';
@@ -62,6 +63,8 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();
   final _ActiveRouteTracker _routeTracker = _ActiveRouteTracker();
+  final RouteObserver<ModalRoute<void>> _routeObserver =
+      RouteObserver<ModalRoute<void>>();
 
   late final AuthController _authController;
   late final bool _ownsAuthController;
@@ -309,7 +312,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
                 order: cached,
                 refreshOnInit: true,
                 backButtonLabel: 'Kembali ke Beranda',
-                backButtonIcon: PhosphorIconsRegular.storefront,
+                backButtonIcon: LucideIcons.store,
               ),
             ),
           ),
@@ -340,7 +343,7 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
                 order: fetched,
                 refreshOnInit: false,
                 backButtonLabel: 'Kembali ke Beranda',
-                backButtonIcon: PhosphorIconsRegular.storefront,
+                backButtonIcon: LucideIcons.store,
               ),
             ),
           ),
@@ -403,7 +406,10 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
         return MaterialApp(
           navigatorKey: _navigatorKey,
           scaffoldMessengerKey: _scaffoldMessengerKey,
-          navigatorObservers: <NavigatorObserver>[_routeTracker],
+          navigatorObservers: <NavigatorObserver>[
+            _routeTracker,
+            _routeObserver,
+          ],
           title: 'KopiKita Pre-Order',
           debugShowCheckedModeBanner: false,
           themeMode: _authController.themeMode,
@@ -425,12 +431,13 @@ class _KopiKitaAppState extends State<KopiKitaApp> with WidgetsBindingObserver {
       return const _SplashLoadingScreen();
     }
     if (_authController.isAuthenticated) {
-      return OutletSelectionScreen(
+      return MainShellScreen(
         authController: _authController,
         catalogController: _catalogController,
         cartController: _cartController,
         orderController: _orderController,
         accountController: _accountController,
+        routeObserver: _routeObserver,
       );
     }
     return LoginScreen(authController: _authController);
@@ -488,6 +495,8 @@ class _SplashLoadingScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
+            const KopiKitaBrandMark(size: 64),
+            const SizedBox(height: 18),
             CircularProgressIndicator(color: theme.colorScheme.primary),
             const SizedBox(height: 16),
             Text('Memuat sesi KopiKita...', style: theme.textTheme.bodyMedium),

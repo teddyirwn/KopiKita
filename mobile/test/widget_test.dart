@@ -147,12 +147,20 @@ void main() {
       await tester.tap(find.byKey(const Key('login_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Budi Santoso'), findsOneWidget);
-      expect(find.text('081234567890'), findsOneWidget);
+      expect(find.text('Halo, Budi Santoso'), findsOneWidget);
       expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
       expect(find.text('KopiKita Sudirman Plaza'), findsOneWidget);
 
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      expect(find.text('Budi Santoso'), findsOneWidget);
+      expect(find.text('081234567890'), findsOneWidget);
+
+      await tester.ensureVisible(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('logout_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('logout_confirm_button')));
       await tester.pumpAndSettle();
 
       expect(find.text('Masuk ke Akun Pelanggan'), findsOneWidget);
@@ -239,9 +247,12 @@ void main() {
       await tester.tap(find.byKey(const Key('register_submit_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('Budi Santoso'), findsOneWidget);
-      expect(find.text('081398765432'), findsOneWidget);
+      expect(find.text('Halo, Budi Santoso'), findsOneWidget);
       expect(find.text('Pilih Outlet KopiKita'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('nav_tab_settings')));
+      await tester.pumpAndSettle();
+      expect(find.text('081398765432'), findsOneWidget);
       authController.dispose();
     });
   });

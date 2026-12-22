@@ -481,6 +481,61 @@ ThemeData _buildTheme({
         borderSide: BorderSide(color: colorScheme.error, width: 2),
       ),
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 68,
+      backgroundColor: colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      indicatorColor: brightness == Brightness.dark
+          ? KopiKitaColors.mangoTango.withValues(alpha: 0.18)
+          : KopiKitaColors.linen,
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      iconTheme: WidgetStateProperty.resolveWith<IconThemeData>((states) {
+        final selected = states.contains(WidgetState.selected);
+        return IconThemeData(
+          size: 22,
+          color: selected ? accentTextColor : mutedColor,
+        );
+      }),
+      labelTextStyle: WidgetStateProperty.resolveWith<TextStyle>((states) {
+        final selected = states.contains(WidgetState.selected);
+        return _workSans(
+          fontSize: 12,
+          height: 1.25,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? accentTextColor : mutedColor,
+        );
+      }),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll<Size>(Size(48, 48)),
+        padding: const WidgetStatePropertyAll<EdgeInsetsGeometry>(
+          EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        ),
+        side: WidgetStatePropertyAll<BorderSide>(
+          BorderSide(color: colorScheme.outline),
+        ),
+        shape: WidgetStatePropertyAll<OutlinedBorder>(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.primary;
+          }
+          return colorScheme.surface;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith<Color?>((states) {
+          if (states.contains(WidgetState.selected)) {
+            return colorScheme.onPrimary;
+          }
+          return textColor;
+        }),
+        textStyle: WidgetStatePropertyAll<TextStyle>(
+          _workSans(fontSize: 13, fontWeight: FontWeight.w600),
+        ),
+      ),
+    ),
     extensions: <ThemeExtension<dynamic>>[statusColors],
   );
 }

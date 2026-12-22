@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
@@ -31,7 +31,7 @@ class OrderTicketScreen extends StatefulWidget {
     this.onCancelPressed,
     this.onBackToCatalog,
     this.backButtonLabel = 'Kembali ke Katalog',
-    this.backButtonIcon = PhosphorIconsRegular.coffee,
+    this.backButtonIcon = LucideIcons.coffee,
   });
 
   static String routeNameFor(int orderId) => 'order_ticket_$orderId';
@@ -265,8 +265,6 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
         final theme = Theme.of(context);
         final colorScheme = theme.colorScheme;
         final statusColors = theme.extension<KopiKitaStatusColors>()!;
-        final isDark = theme.brightness == Brightness.dark;
-        final platformBrightness = MediaQuery.platformBrightnessOf(context);
         final order = _resolvedOrder;
         final isCancelling =
             widget.orderController?.isCancellingOrder(order.id) ?? false;
@@ -280,11 +278,11 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
               tooltip: 'Kembali',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(PhosphorIconsRegular.arrowLeft),
+              icon: const Icon(LucideIcons.arrowLeft),
             ),
             title: const Text('Tiket Pesanan'),
             actions: <Widget>[
-              if (widget.orderController != null)
+              if (widget.orderController != null) ...<Widget>[
                 IconButton(
                   key: const Key('order_ticket_refresh_button'),
                   tooltip: 'Segarkan status pesanan',
@@ -299,20 +297,10 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(PhosphorIconsRegular.arrowClockwise),
+                      : const Icon(LucideIcons.refreshCw),
                 ),
-              IconButton(
-                tooltip: isDark
-                    ? 'Beralih ke Mode Terang'
-                    : 'Beralih ke Mode Gelap',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () =>
-                    widget.authController.toggleThemeMode(platformBrightness),
-                icon: Icon(
-                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
-                ),
-              ),
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
+              ],
             ],
           ),
           body: SafeArea(
@@ -387,7 +375,7 @@ class _OrderTicketScreenState extends State<OrderTicketScreen>
                                   )
                                 : const ExcludeSemantics(
                                     child: Icon(
-                                      PhosphorIconsRegular.xCircle,
+                                      LucideIcons.circleX,
                                       size: 18,
                                     ),
                                   ),
@@ -446,7 +434,7 @@ class _OrderCreatedBanner extends StatelessWidget {
         children: <Widget>[
           ExcludeSemantics(
             child: Icon(
-              PhosphorIconsRegular.checkCircle,
+              LucideIcons.circleCheck,
               size: 20,
               color: style.foreground,
             ),
@@ -510,8 +498,8 @@ class _OrderFeedbackBanner extends StatelessWidget {
           ExcludeSemantics(
             child: Icon(
               isError
-                  ? PhosphorIconsRegular.warningCircle
-                  : PhosphorIconsRegular.info,
+                  ? LucideIcons.circleAlert
+                  : LucideIcons.info,
               size: 20,
               color: style.foreground,
             ),
@@ -531,7 +519,7 @@ class _OrderFeedbackBanner extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             onPressed: onDismiss,
             icon: Icon(
-              PhosphorIconsRegular.xCircle,
+              LucideIcons.circleX,
               size: 18,
               color: style.foreground,
             ),
@@ -572,7 +560,7 @@ class _TicketOutletCard extends StatelessWidget {
               ),
               child: ExcludeSemantics(
                 child: Icon(
-                  PhosphorIconsRegular.storefront,
+                  LucideIcons.store,
                   color: colorScheme.onSurface,
                   size: 20,
                 ),
@@ -671,7 +659,7 @@ class _TicketItemsSummaryCard extends StatelessWidget {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.notePencil,
+                        LucideIcons.squarePen,
                         size: 16,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -734,6 +722,8 @@ class _TicketItemsSummaryCard extends StatelessWidget {
                 Text(
                   RupiahFormatter.format(order.totalAmount),
                   key: const Key('order_ticket_total_amount'),
+                  maxLines: 1,
+                  softWrap: false,
                   style: KopiKitaTypography.tabular(theme.textTheme.titleLarge)
                       .copyWith(fontWeight: FontWeight.w700),
                 ),
@@ -788,6 +778,8 @@ class _TicketItemRow extends StatelessWidget {
         const SizedBox(width: 12),
         Text(
           RupiahFormatter.format(item.subtotal),
+          maxLines: 1,
+          softWrap: false,
           style: KopiKitaTypography.tabular(theme.textTheme.bodyMedium)
               .copyWith(fontWeight: FontWeight.w700),
         ),

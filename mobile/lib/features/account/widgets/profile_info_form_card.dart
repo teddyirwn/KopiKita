@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../auth/controllers/auth_controller.dart';
@@ -123,7 +123,7 @@ class _ProfileInfoFormCardState extends State<ProfileInfoFormCard> {
                   labelText: 'Nama Lengkap',
                   errorText: fieldErrors['name'],
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.user),
+                    child: Icon(LucideIcons.user),
                   ),
                 ),
               ),
@@ -142,7 +142,7 @@ class _ProfileInfoFormCardState extends State<ProfileInfoFormCard> {
                   labelText: 'Email',
                   errorText: fieldErrors['email'],
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.envelopeSimple),
+                    child: Icon(LucideIcons.mail),
                   ),
                 ),
               ),
@@ -165,7 +165,7 @@ class _ProfileInfoFormCardState extends State<ProfileInfoFormCard> {
                   helperMaxLines: 2,
                   errorText: fieldErrors['phone_number'],
                   prefixIcon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.phone),
+                    child: Icon(LucideIcons.phone),
                   ),
                 ),
               ),

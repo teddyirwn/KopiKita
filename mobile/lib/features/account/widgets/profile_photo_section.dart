@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/theme/kopikita_theme.dart';
@@ -171,7 +171,7 @@ class ProfilePhotoSection extends StatelessWidget {
                             )
                           : const ExcludeSemantics(
                               child: Icon(
-                                PhosphorIconsBold.checkCircle,
+                                LucideIcons.circleCheck,
                                 size: 18,
                               ),
                             ),
@@ -198,7 +198,7 @@ class ProfilePhotoSection extends StatelessWidget {
                         ? null
                         : () => controller.pickPhoto(fromCamera: true),
                     icon: const ExcludeSemantics(
-                      child: Icon(PhosphorIconsRegular.camera, size: 18),
+                      child: Icon(LucideIcons.camera, size: 18),
                     ),
                     label: const Text('Kamera'),
                   ),
@@ -208,7 +208,7 @@ class ProfilePhotoSection extends StatelessWidget {
                         ? null
                         : () => controller.pickPhoto(fromCamera: false),
                     icon: const ExcludeSemantics(
-                      child: Icon(PhosphorIconsRegular.images, size: 18),
+                      child: Icon(LucideIcons.images, size: 18),
                     ),
                     label: const Text('Galeri'),
                   ),
@@ -228,7 +228,7 @@ class ProfilePhotoSection extends StatelessWidget {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const ExcludeSemantics(
-                              child: Icon(PhosphorIconsRegular.trash, size: 18),
+                              child: Icon(LucideIcons.trash2, size: 18),
                             ),
                       label: const Text('Hapus Foto'),
                     ),

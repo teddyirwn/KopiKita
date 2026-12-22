@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../orders/models/checkout_error.dart';
@@ -45,7 +45,7 @@ class CheckoutErrorBanner extends StatelessWidget {
                   padding: const EdgeInsets.only(top: 10),
                   child: ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.warningCircle,
+                      LucideIcons.circleAlert,
                       color: style.foreground,
                       size: 20,
                     ),
@@ -95,7 +95,7 @@ class CheckoutErrorBanner extends StatelessWidget {
                   ),
                   onPressed: onDismiss,
                   icon: Icon(
-                    PhosphorIconsRegular.xCircle,
+                    LucideIcons.circleX,
                     size: 20,
                     color: style.foreground,
                   ),
@@ -115,7 +115,7 @@ class CheckoutErrorBanner extends StatelessWidget {
                     side: BorderSide(color: style.border),
                   ),
                   icon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
+                    child: Icon(LucideIcons.refreshCw, size: 18),
                   ),
                   label: const Text('Coba Lagi'),
                 ),
@@ -135,7 +135,7 @@ class CheckoutErrorBanner extends StatelessWidget {
                     side: BorderSide(color: style.border),
                   ),
                   icon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.userGear, size: 18),
+                    child: Icon(LucideIcons.userCog, size: 18),
                   ),
                   label: const Text('Lengkapi Nomor HP'),
                 ),

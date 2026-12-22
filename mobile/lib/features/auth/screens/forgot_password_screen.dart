@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/kopikita_theme.dart';
@@ -101,7 +101,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           tooltip: 'Kembali ke halaman masuk',
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           onPressed: () => Navigator.of(context).pop(),
-          icon: const Icon(PhosphorIconsRegular.arrowLeft),
+          icon: const Icon(LucideIcons.arrowLeft),
         ),
         title: const Text('Lupa Kata Sandi'),
       ),
@@ -163,7 +163,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                 errorText: emailServerError,
                                 prefixIcon: const ExcludeSemantics(
                                   child: Icon(
-                                    PhosphorIconsRegular.envelopeSimple,
+                                    LucideIcons.mail,
                                   ),
                                 ),
                               ),

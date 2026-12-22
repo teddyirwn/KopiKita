@@ -289,6 +289,14 @@ class AuthController extends ChangeNotifier {
     }
   }
 
+  void setThemeMode(ThemeMode mode) {
+    if (_themeMode == mode) {
+      return;
+    }
+    _themeMode = mode;
+    notifyListeners();
+  }
+
   void toggleThemeMode(Brightness currentPlatformBrightness) {
     final isCurrentlyDark = _themeMode == ThemeMode.dark ||
         (_themeMode == ThemeMode.system &&

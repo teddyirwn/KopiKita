@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 
@@ -60,17 +60,17 @@ enum OrderStatus {
   IconData get icon {
     switch (this) {
       case OrderStatus.menunggu:
-        return PhosphorIconsRegular.clock;
+        return LucideIcons.clock;
       case OrderStatus.diproses:
-        return PhosphorIconsRegular.fire;
+        return LucideIcons.flame;
       case OrderStatus.siapDiambil:
-        return PhosphorIconsRegular.checkCircle;
+        return LucideIcons.circleCheck;
       case OrderStatus.selesai:
-        return PhosphorIconsRegular.sealCheck;
+        return LucideIcons.badgeCheck;
       case OrderStatus.dibatalkan:
-        return PhosphorIconsRegular.xCircle;
+        return LucideIcons.circleX;
       case OrderStatus.unknown:
-        return PhosphorIconsRegular.question;
+        return LucideIcons.circleHelp;
     }
   }
 

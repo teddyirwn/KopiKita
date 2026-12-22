@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../models/order_model.dart';
@@ -92,7 +92,7 @@ class PickupTicketCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(PhosphorIconsRegular.copy, size: 20),
+                icon: const Icon(LucideIcons.copy, size: 20),
               ),
             ],
           ),
@@ -103,7 +103,7 @@ class PickupTicketCard extends StatelessWidget {
             children: <Widget>[
               const ExcludeSemantics(
                 child: Icon(
-                  PhosphorIconsRegular.clock,
+                  LucideIcons.clock,
                   size: 15,
                   color: KopiKitaColors.mutedDark,
                 ),

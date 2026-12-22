@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../core/theme/kopikita_theme.dart';
 import '../../../core/utils/rupiah_formatter.dart';
@@ -193,8 +193,8 @@ class _CartScreenState extends State<CartScreen> {
                 ? 'Kembali ke Beranda'
                 : 'Kembali ke Katalog',
             backButtonIcon: widget.openedFromHome
-                ? PhosphorIconsRegular.storefront
-                : PhosphorIconsRegular.coffee,
+                ? LucideIcons.store
+                : LucideIcons.coffee,
           ),
         ),
       );
@@ -206,8 +206,6 @@ class _CartScreenState extends State<CartScreen> {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final statusColors = theme.extension<KopiKitaStatusColors>()!;
-    final isDark = theme.brightness == Brightness.dark;
-    final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable>[
@@ -237,11 +235,11 @@ class _CartScreenState extends State<CartScreen> {
               tooltip: 'Kembali',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => Navigator.of(context).pop(),
-              icon: const Icon(PhosphorIconsRegular.arrowLeft),
+              icon: const Icon(LucideIcons.arrowLeft),
             ),
             title: const Text('Keranjang Belanja'),
             actions: <Widget>[
-              if (cart.isNotEmpty)
+              if (cart.isNotEmpty) ...<Widget>[
                 IconButton(
                   key: const Key('cart_clear_button'),
                   tooltip: 'Kosongkan keranjang',
@@ -252,19 +250,10 @@ class _CartScreenState extends State<CartScreen> {
                   onPressed: widget.orderController.isSubmitting
                       ? null
                       : _confirmClearCart,
-                  icon: const Icon(PhosphorIconsRegular.trash),
+                  icon: const Icon(LucideIcons.trash2),
                 ),
-              IconButton(
-                tooltip:
-                    isDark ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap',
-                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                onPressed: () =>
-                    widget.authController.toggleThemeMode(platformBrightness),
-                icon: Icon(
-                  isDark ? PhosphorIconsRegular.sun : PhosphorIconsRegular.moon,
-                ),
-              ),
-              const SizedBox(width: 4),
+                const SizedBox(width: 4),
+              ],
             ],
           ),
           body: SafeArea(
@@ -352,7 +341,7 @@ class _CartScreenState extends State<CartScreen> {
                   ),
                   child: ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.shoppingBagOpen,
+                      LucideIcons.shoppingBag,
                       size: 36,
                       color: colorScheme.secondary,
                     ),
@@ -377,7 +366,7 @@ class _CartScreenState extends State<CartScreen> {
                   key: const Key('cart_back_to_catalog_button'),
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const ExcludeSemantics(
-                    child: Icon(PhosphorIconsRegular.coffee, size: 18),
+                    child: Icon(LucideIcons.coffee, size: 18),
                   ),
                   label: const Text('Lihat Katalog Menu'),
                 ),
@@ -544,7 +533,7 @@ class _UnavailableItemsWarningCard extends StatelessWidget {
               children: <Widget>[
                 ExcludeSemantics(
                   child: Icon(
-                    PhosphorIconsRegular.warningCircle,
+                    LucideIcons.circleAlert,
                     color: style.foreground,
                     size: 20,
                   ),
@@ -570,7 +559,7 @@ class _UnavailableItemsWarningCard extends StatelessWidget {
                 side: BorderSide(color: style.border),
               ),
               icon: const ExcludeSemantics(
-                child: Icon(PhosphorIconsRegular.trash, size: 18),
+                child: Icon(LucideIcons.trash2, size: 18),
               ),
               label: const Text('Hapus Menu Habis'),
             ),
@@ -614,7 +603,7 @@ class _CartOutletCard extends StatelessWidget {
                   ),
                   child: ExcludeSemantics(
                     child: Icon(
-                      PhosphorIconsRegular.storefront,
+                      LucideIcons.store,
                       color: colorScheme.onSurface,
                       size: 20,
                     ),
@@ -655,7 +644,7 @@ class _CartOutletCard extends StatelessWidget {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.clock,
+                        LucideIcons.clock,
                         size: 14,
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -777,7 +766,7 @@ class _CartItemCard extends StatelessWidget {
                               children: <Widget>[
                                 ExcludeSemantics(
                                   child: Icon(
-                                    PhosphorIconsRegular.prohibit,
+                                    LucideIcons.ban,
                                     size: 13,
                                     color: statusColors.dibatalkan.foreground,
                                   ),
@@ -806,7 +795,7 @@ class _CartItemCard extends StatelessWidget {
                     ),
                     onPressed: onRemove,
                     icon: Icon(
-                      PhosphorIconsRegular.trash,
+                      LucideIcons.trash2,
                       size: 20,
                       color: statusColors.dibatalkan.foreground,
                     ),
@@ -828,15 +817,21 @@ class _CartItemCard extends StatelessWidget {
                           style: theme.textTheme.bodySmall,
                         ),
                         const SizedBox(height: 2),
-                        Text(
-                          RupiahFormatter.format(item.subtotal),
-                          key: Key('cart_item_subtotal_${menu.id}'),
-                          style: KopiKitaTypography.tabular(
-                            theme.textTheme.titleMedium,
-                          ).copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: colorScheme.onSurface,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            RupiahFormatter.format(item.subtotal),
+                            key: Key('cart_item_subtotal_${menu.id}'),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: KopiKitaTypography.tabular(
+                              theme.textTheme.titleMedium,
+                            ).copyWith(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onSurface,
+                            ),
                           ),
                         ),
                       ],
@@ -863,7 +858,7 @@ class _CartItemCard extends StatelessWidget {
                   children: <Widget>[
                     ExcludeSemantics(
                       child: Icon(
-                        PhosphorIconsRegular.info,
+                        LucideIcons.info,
                         size: 14,
                         color: statusColors.menunggu.foreground,
                       ),
@@ -943,7 +938,7 @@ class _CartImagePlaceholder extends StatelessWidget {
       alignment: Alignment.center,
       child: ExcludeSemantics(
         child: Icon(
-          PhosphorIconsRegular.coffee,
+          LucideIcons.coffee,
           size: 24,
           color: colorScheme.onSurfaceVariant,
         ),
@@ -981,7 +976,7 @@ class _CustomerNoteCard extends StatelessWidget {
               children: <Widget>[
                 ExcludeSemantics(
                   child: Icon(
-                    PhosphorIconsRegular.notePencil,
+                    LucideIcons.squarePen,
                     size: 18,
                     color: colorScheme.onSurfaceVariant,
                   ),
@@ -1038,7 +1033,7 @@ class _CustomerNoteCard extends StatelessWidget {
                           minHeight: 48,
                         ),
                         onPressed: onClear,
-                        icon: const Icon(PhosphorIconsRegular.xCircle),
+                        icon: const Icon(LucideIcons.circleX),
                       )
                     : null,
               ),
@@ -1151,6 +1146,8 @@ class _PaymentSummaryCard extends StatelessWidget {
                 Text(
                   RupiahFormatter.format(totalAmount),
                   key: const Key('cart_total_amount'),
+                  maxLines: 1,
+                  softWrap: false,
                   style: KopiKitaTypography.tabular(theme.textTheme.titleLarge)
                       .copyWith(fontWeight: FontWeight.w700),
                 ),
@@ -1203,17 +1200,17 @@ class _CartCheckoutBar extends StatelessWidget {
       buttonLabel = 'Memproses Pesanan...';
     } else if (!isOutletOpen) {
       buttonIcon = const ExcludeSemantics(
-        child: Icon(PhosphorIconsRegular.clock, size: 18),
+        child: Icon(LucideIcons.clock, size: 18),
       );
       buttonLabel = 'Outlet Tutup (Buka $operatingHours)';
     } else if (hasUnavailableItems) {
       buttonIcon = const ExcludeSemantics(
-        child: Icon(PhosphorIconsRegular.warningCircle, size: 18),
+        child: Icon(LucideIcons.circleAlert, size: 18),
       );
       buttonLabel = 'Ada Menu Habis di Keranjang';
     } else {
       buttonIcon = const ExcludeSemantics(
-        child: Icon(PhosphorIconsBold.shoppingBag, size: 18),
+        child: Icon(LucideIcons.shoppingBag, size: 18),
       );
       buttonLabel = 'Buat Pesanan';
     }
@@ -1249,6 +1246,8 @@ class _CartCheckoutBar extends StatelessWidget {
                       ),
                       Text(
                         RupiahFormatter.format(totalAmount),
+                        maxLines: 1,
+                        softWrap: false,
                         style: KopiKitaTypography.tabular(
                           theme.textTheme.titleLarge,
                         ).copyWith(fontWeight: FontWeight.w700),
